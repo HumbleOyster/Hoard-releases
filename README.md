@@ -16,4 +16,5 @@ This page only holds the finished Windows app. There is no source code here.
 
 Hoard checks this page a few seconds after it opens. When there's a new version it asks you;
 **Update now** downloads it, closes Hoard, updates it and opens it again. Your saved collections are kept.
+If an update can't be installed, Hoard keeps the version you had and offers to run the installer or try again.
 You can also check by hand: press **Alt**, then **App > Check for updates...**
