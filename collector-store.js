@@ -22,7 +22,7 @@
 //                             see milwaukee-collection.html)
 //           'vehicles':    { vehicles: [vehicle], closedShelves: [] }
 //                            (vehicle = details, parts & specs, maintenance records, mods; pictures and receipts are
-//                             Blobs in IndexedDB 'hoard-vehicle-files', see vehicles-collection.html)
+//                             Blobs in IndexedDB 'hoard-vehicle-files', synced by vehicle-files.js)
 //         }
 //       }
 //     },
