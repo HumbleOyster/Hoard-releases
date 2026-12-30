@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Storage · Hoard</title>
+  <link rel="stylesheet" href="tailwind.css">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="icon" href="icon-512.png">
+    <meta name="theme-color" content="#020617">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Hoard">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <script src="webapp.js"></script>
+    <script src="collector-store.js"></script>
+    <script src="hoard-cloud.js"></script>
+    <script src="user-guide.js"></script>
+    <script src="phone.js"></script>
+    <script>CollectorStore.guardCollection('storage');</script>
+<style>
+  .collector-read-only form,
+  .collector-read-only [data-view="add"],
+  .collector-read-only label:has(> input[type="file"]),
+  .collector-read-only button[onclick^="edit"],
+  .collector-read-only button[onclick^="delete"],
+  .collector-read-only button[onclick^="remove"],
+  .collector-read-only .storage-add-btn { display: none !important; }
+</style>
+</head>
+<body class="bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-white min-h-screen">
+<div class="min-h-screen flex">
+  <aside data-sidebar class="w-80 shrink-0 border-r border-slate-800 bg-slate-900/80 p-6">
+    <button onclick="window.location.href='index (1).html'" class="mb-6 text-slate-300 hover:text-white text-sm">← Back to all collections</button>
+    <h1 class="text-3xl font-black mb-2 bg-gradient-to-r from-cyan-300 to-blue-300 bg-clip-text text-transparent">Storage</h1>
+    <p class="text-slate-400 text-sm mb-6">Manage storage containers, nested items, and image-backed inventory search.</p>
+    <nav class="space-y-2" id="sidebarNav">
+      <button data-view="containers" onclick="setView('containers')" class="w-full text-left px-4 py-3 rounded-xl bg-cyan-600/20 border border-cyan-500/40">📦 Containers</button>
+      <button data-view="search" onclick="setView('search')" class="w-full text-left px-4 py-3 rounded-xl hover:bg-slate-800">🔎 Global Search</button>
+    </nav>
+    <div class="mt-6 rounded-xl border border-slate-700 bg-slate-800/50 p-4 text-sm text-slate-300" id="stats"></div>
+    <button type="button" onclick="openGuide()" class="mt-6 w-full flex items-center gap-3 px-4 py-3 rounded-lg border border-slate-700/70 text-slate-300 hover:text-white hover:bg-slate-800/60 transition-colors"><span class="w-5 h-5 flex items-center justify-center rounded-full border border-current text-xs font-bold">?</span><span class="font-medium">User guide</span></button>
+    <button type="button" onclick="HoardGuide.openSupport()" class="mt-2 w-full flex items-center gap-3 px-4 py-3 rounded-lg border border-slate-700/70 text-slate-300 hover:text-white hover:bg-slate-800/60 transition-colors"><span class="w-5 h-5 flex items-center justify-center rounded-full border border-current text-[10px] font-bold">✉</span><span class="font-medium">Support</span></button>
+  </aside>
+
+  <main class="flex-1 min-w-0 p-6 md:p-8 lg:p-10 overflow-y-auto space-y-6">
+    <section id="view-containers" class="space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <h2 class="text-2xl font-bold">Container Listing</h2>
+        <div class="flex flex-col sm:flex-row gap-3">
+          <input id="containerSearch" oninput="renderContainers()" placeholder="Live search containers + items" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 md:w-96" />
+          <button type="button" onclick="openAddContainer()" class="storage-add-btn px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 font-semibold whitespace-nowrap">+ Add Container</button>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-sm">
+        <button type="button" onclick="exportContainersCsv()" class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600">⬇ Export to spreadsheet</button>
+        <label class="storage-add-btn px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 cursor-pointer">⬆ Import from spreadsheet
+          <input id="importFile" type="file" accept=".csv,text/csv" class="hidden" onchange="importContainersCsv(this)" />
+        </label>
+        <span class="text-slate-500">.csv file, opens in Excel. Columns: Container Type, Container ID, Location, Item Description, Qty.</span>
+      </div>
+      <div id="importStatus" class="hidden rounded-lg border border-emerald-600/50 bg-emerald-900/30 px-3 py-2 text-sm"></div>
+      <p id="containerHint" class="text-slate-400 text-sm">Click a Container ID to see and add the items inside it. Use Edit to change a container's details.</p>
+
+
+      <div id="containerTableWrap" class="overflow-x-auto"></div>
+    </section>
+
+    <section id="view-search" class="space-y-4 hidden">
+      <h2 class="text-2xl font-bold">Search Results</h2>
+      <p class="text-slate-400 text-sm">This search includes container fields and every item inside each container.</p>
+      <input id="globalSearch" oninput="renderSearchResults()" placeholder="Search container type, ID, location, item description, qty" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 w-full md:w-2/3" />
+      <div id="searchResultsWrap" class="overflow-x-auto"></div>
+    </section>
+  </main>
+</div>
+
+<div id="containerFormModal" class="hidden fixed inset-0 z-50 bg-black/70 p-4 flex items-center justify-center">
+  <div id="containerFormCard" class="w-full max-w-2xl rounded-2xl border-2 bg-slate-900 p-5 max-h-[88vh] overflow-y-auto">
+    <div class="flex items-center justify-between mb-1">
+      <h3 id="containerFormTitle" class="text-xl font-bold">Add a New Container</h3>
+      <button type="button" onclick="closeContainerForm()">✕</button>
+    </div>
+    <p id="containerFormHint" class="text-slate-400 text-sm mb-4"></p>
+    <form id="containerForm" onsubmit="saveContainer(event)" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+      <label class="text-sm text-slate-300">Container Type
+        <input id="containerType" required placeholder="e.g. Tote, Shelf, Drawer" class="mt-1 w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-white" />
+      </label>
+      <label class="text-sm text-slate-300">Container ID
+        <input id="containerId" required placeholder="e.g. T-01" class="mt-1 w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-white" />
+      </label>
+      <label class="text-sm text-slate-300">Location
+        <input id="containerLocation" required placeholder="e.g. Garage" class="mt-1 w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-white" />
+      </label>
+      <label class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-slate-300 text-sm">Container image
+        <input id="containerImage" type="file" accept="image/*" class="block mt-2 text-xs" />
+        <span id="containerImageNote" class="block mt-1 text-xs text-slate-500"></span>
+      </label>
+      <input type="hidden" id="containerEditingId" />
+      <div class="md:col-span-2 flex gap-2 pt-2">
+        <button id="containerSaveBtn" class="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 font-semibold">Add Container</button>
+        <button type="button" onclick="closeContainerForm()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="containerModal" class="hidden fixed inset-0 z-50 bg-black/70 p-4 flex items-center justify-center">
+  <div class="w-full max-w-4xl rounded-2xl border border-slate-700 bg-slate-900 p-5 max-h-[88vh] overflow-y-auto">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="text-xl font-bold">Container: <span id="modalContainerTitle"></span></h3>
+      <button onclick="closeContainerModal()">✕</button>
+    </div>
+
+    <form id="itemForm" onsubmit="saveItem(event)" class="grid grid-cols-1 md:grid-cols-3 gap-3 rounded-2xl border-2 border-cyan-700/60 bg-slate-800/60 p-4 mb-4">
+      <div class="md:col-span-3 font-semibold" id="itemFormTitle">Add an item to this container</div>
+      <input id="itemDescription" required placeholder="Description" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-600" />
+      <input id="itemQty" required type="number" min="0" step="1" placeholder="Qty" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-600" />
+      <label class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-600 text-slate-300">Item image
+        <input id="itemImage" type="file" accept="image/*" class="block mt-2 text-xs" />
+      </label>
+      <input type="hidden" id="itemEditingId" />
+      <div class="md:col-span-3 flex gap-2">
+        <button id="itemSaveBtn" class="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 font-semibold">Add Item</button>
+        <button type="button" id="itemCancelBtn" onclick="resetItemForm()" class="hidden px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600">Cancel edit</button>
+      </div>
+    </form>
+
+    <div id="itemTableWrap" class="overflow-x-auto"></div>
+  </div>
+</div>
+
+<script>
+// Saved per user in the shared store (collector-store.js); ?sharedFrom= opens a shared collection read-only.
+const collectionView = CollectorStore.getViewContext('storage');
+CollectorStore.markReadOnly(collectionView);
+let storageData = loadStorageData();
+let activeView = 'containers';
+let containerSortKey = 'containerType';
+let containerSortDir = 'asc';
+let activeContainerId = null;
+
+function loadStorageData() { return CollectorStore.loadCollection('storage', collectionView.ownerId).containers; }
+function saveStorageData() { if (collectionView.readOnly) return; CollectorStore.saveCollection('storage', { containers: storageData }, collectionView.ownerId); updateStats(); }
+function uid() { return `storage_${Date.now()}_${Math.random().toString(36).slice(2,8)}`; }
+
+// ---- User guide (Bob's call). KEEP UP TO DATE: any change to how the Storage page works must update its text here. ----
+const GUIDE = {
+  containers: { title: 'Containers', html: `
+    <p>A table of your storage containers: type, ID, location, how many items are inside, and a picture.</p>
+    <ul>
+      <li>The search box filters containers and the items in them as you type. Click a column heading to sort.</li>
+      <li><b>+ Add Container</b> opens a form: type (tote, shelf, drawer...), ID, location and an optional picture. <b>Edit</b> on a row changes a container; <b>Delete</b> removes it.</li>
+      <li>Click a <b>Container ID</b> to open it: add items (description, quantity, optional picture), and <b>Edit</b> or <b>Delete</b> each item. The <b>Items</b> count adds up the quantities.</li>
+      <li><b>Export to spreadsheet</b> saves a .csv file that opens in Excel (Container Type, Container ID, Location, Item Description, Qty; pictures aren't included). <b>Import from spreadsheet</b> reads the same columns and adds or updates containers and items. It never deletes anything.</li>
+      <li>On a phone each container, item and search result is a card instead of a table row. Tap a container's card or its <b>Open</b> button to see what's inside. <b>Sort by</b> above the cards replaces the column headings; the arrow next to it reverses the order.</li>
+    </ul>` },
+  search: { title: 'Global Search', html: `<p>Type to search every container (type, ID, location) and every item inside them (description, quantity) at once, to find where something is kept.</p>` },
+  other: { title: 'Sidebar and sharing', html: `<p>The sidebar shows your totals. When you open someone else's shared Storage from the home page, it's read-only: adding, editing and deleting are hidden.</p>` },
+};
+function openGuide() {
+  const key = GUIDE[activeView] ? activeView : 'containers';
+  HoardGuide.open({ label: 'Storage', title: GUIDE[key].title, html: GUIDE[key].html,
+    sections: [GUIDE.other], others: ['containers', 'search'].filter(k => k !== key).map(k => GUIDE[k]) });
+}
+function setView(view) {
+  activeView = view;
+  ['containers','search'].forEach(v => document.getElementById(`view-${v}`).classList.toggle('hidden', v !== view));
+  document.querySelectorAll('#sidebarNav button').forEach(btn => {
+    const active = btn.dataset.view === view;
+    btn.classList.toggle('bg-cyan-600/20', active);
+    btn.classList.toggle('border', active);
+    btn.classList.toggle('border-cyan-500/40', active);
+  });
+  if (view === 'search') renderSearchResults();
+}
+
+async function fileToDataUrl(file) {
+  if (!file) return '';
+  return await new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function saveContainer(event) {
+  event.preventDefault();
+  const id = containerEditingId.value || uid();
+  const existing = storageData.find(c => c.id === id);
+  const uploadedImg = await fileToDataUrl(containerImage.files?.[0]);
+  const container = {
+    id,
+    containerType: containerType.value.trim(),
+    containerId: containerId.value.trim(),
+    location: containerLocation.value.trim(),
+    image: uploadedImg || existing?.image || '',
+    items: existing?.items || []
+  };
+  const idx = storageData.findIndex(c => c.id === id);
+  if (idx >= 0) storageData[idx] = container; else storageData.push(container);
+  saveStorageData();
+  closeContainerForm();
+  renderContainers();
+  renderSearchResults();
+}
+
+function resetContainerForm() { containerForm.reset(); containerEditingId.value = ''; }
+
+// Add and Edit share one pop-up form, but it is clearly labelled and coloured for each mode.
+function showContainerForm(mode, c) {
+  const editing = mode === 'edit';
+  containerFormTitle.textContent = editing ? `Edit Container: ${c.containerId}` : 'Add a New Container';
+  containerFormHint.textContent = editing
+    ? 'Change the details below and press Save Changes. Items inside the container are kept.'
+    : 'Fill in the details for the new container. You can add items to it afterwards by clicking its Container ID.';
+  containerSaveBtn.textContent = editing ? 'Save Changes' : 'Add Container';
+  containerSaveBtn.className = `px-4 py-2 rounded-lg font-semibold ${editing ? 'bg-amber-600 hover:bg-amber-500' : 'bg-cyan-600 hover:bg-cyan-500'}`;
+  containerFormCard.classList.toggle('border-amber-500/70', editing);
+  containerFormCard.classList.toggle('border-cyan-600/70', !editing);
+  containerImageNote.textContent = editing ? (c.image ? 'Leave empty to keep the current image.' : 'No image yet.') : '';
+  containerFormModal.classList.remove('hidden');
+  containerType.focus();
+}
+
+function openAddContainer() {
+  resetContainerForm();
+  showContainerForm('add');
+}
+
+function closeContainerForm() { containerFormModal.classList.add('hidden'); resetContainerForm(); }
+
+function editContainer(id) {
+  const c = storageData.find(x => x.id === id);
+  if (!c) return;
+  resetContainerForm();
+  containerEditingId.value = c.id;
+  containerType.value = c.containerType;
+  containerId.value = c.containerId;
+  containerLocation.value = c.location;
+  showContainerForm('edit', c);
+}
+
+// Total pieces in a container: the sum of every item's Qty, not the number of item rows.
+function containerQty(c) { return (c.items || []).reduce((n, i) => n + (Number(i.qty) || 0), 0); }
+
+function deleteContainer(id) {
+  if (!confirm('Delete this container and all contained items?')) return;
+  storageData = storageData.filter(c => c.id !== id);
+  saveStorageData();
+  renderContainers();
+  renderSearchResults();
+}
+
+function setContainerSort(key) { containerSortDir = containerSortKey === key && containerSortDir === 'asc' ? 'desc' : 'asc'; containerSortKey = key; renderContainers(); }
+
+// On a phone the tables are too wide, so each row is a card (phone.js says when; the PC keeps the tables).
+const PHONE_CARD = 'min-w-0 flex flex-col gap-3 rounded-xl border border-slate-700 bg-slate-900/70 p-3 text-sm';
+const PHONE_BTN = 'flex-1 py-2.5 rounded-lg font-semibold';
+function phoneCards(cards, empty) {
+  return cards.length ? `<div class="grid sm:grid-cols-2 gap-3">${cards.join('')}</div>` : `<p class="py-6 text-slate-400">${empty}</p>`;
+}
+function phonePicture(src) {
+  return src ? `<img src="${escapeHtml(src)}" alt="" class="shrink-0 w-20 h-20 object-cover rounded-lg" />`
+    : '<span class="shrink-0 w-20 h-20 flex items-center justify-center rounded-lg border border-dashed border-slate-700 text-xs text-slate-500">No image</span>';
+}
+function containerCard(c) {
+  const qty = containerQty(c), kinds = c.items?.length || 0;
+  return `
+    <article data-card class="${PHONE_CARD}">
+      <button onclick="openContainerModal('${c.id}')" class="flex gap-3 text-left">
+        ${phonePicture(c.image)}
+        <span class="flex-1 min-w-0 space-y-0.5">
+          <span class="block text-base font-bold text-cyan-300 break-words">${escapeHtml(c.containerId)}</span>
+          <span class="block text-slate-300 break-words">${escapeHtml(c.containerType)}</span>
+          <span class="block text-slate-300 break-words">${escapeHtml(c.location)}</span>
+          <span class="block text-slate-400">${qty} ${qty === 1 ? 'item' : 'items'}${kinds > 1 ? ` (${kinds} kinds)` : ''}</span>
+        </span>
+      </button>
+      <div class="mt-auto flex gap-2"><button onclick="openContainerModal('${c.id}')" class="${PHONE_BTN} bg-cyan-700">Open</button><button onclick="editContainer('${c.id}')" class="${PHONE_BTN} bg-amber-700">Edit</button><button onclick="deleteContainer('${c.id}')" class="${PHONE_BTN} bg-rose-700">Delete</button></div>
+    </article>`;
+}
+function itemCard(i) {
+  return `
+    <article data-card class="${PHONE_CARD}">
+      <div class="flex gap-3">
+        ${phonePicture(i.image)}
+        <div class="flex-1 min-w-0 space-y-0.5"><p class="text-base font-bold">${escapeHtml(i.description)}</p><p class="text-slate-300">Qty ${escapeHtml(i.qty)}</p></div>
+      </div>
+      <div class="mt-auto flex gap-2"><button onclick="editItem('${i.id}')" class="${PHONE_BTN} bg-amber-700">Edit</button><button onclick="deleteItem('${i.id}')" class="${PHONE_BTN} bg-rose-700">Delete</button></div>
+    </article>`;
+}
+function resultCard(r) {
+  return `
+    <article data-card class="${PHONE_CARD}">
+      <div class="flex gap-3">
+        ${phonePicture(r.image)}
+        <div class="flex-1 min-w-0 space-y-0.5">
+          <p class="text-base font-bold">${r.description ? escapeHtml(r.description) : '<span class="text-slate-400">Empty container</span>'}</p>
+          ${r.qty === '' ? '' : `<p class="text-slate-300">Qty ${escapeHtml(r.qty)}</p>`}
+          <p class="text-slate-300">In ${escapeHtml(r.containerId)} (${escapeHtml(r.containerType)})</p>
+          <p class="text-slate-300">${escapeHtml(r.location)}</p>
+        </div>
+      </div>
+    </article>`;
+}
+window.addEventListener('hoard:phone', () => {
+  renderContainers();
+  renderSearchResults();
+  if (activeContainerId) renderItems();
+});
+
+function renderContainers() {
+  const q = containerSearch.value.trim().toLowerCase();
+  const rows = storageData.filter(c => {
+    const itemBlob = (c.items || []).map(i => `${i.description} ${i.qty}`).join(' ');
+    const hay = `${c.containerType} ${c.containerId} ${c.location} ${itemBlob}`.toLowerCase();
+    return hay.includes(q);
+  });
+  rows.sort((a,b) => {
+    const av = String(a[containerSortKey] || '').toLowerCase();
+    const bv = String(b[containerSortKey] || '').toLowerCase();
+    if (av < bv) return containerSortDir === 'asc' ? -1 : 1;
+    if (av > bv) return containerSortDir === 'asc' ? 1 : -1;
+    return 0;
+  });
+
+  const phone = HoardPhone.on();
+  containerHint.textContent = `${phone ? 'Tap a container' : 'Click a Container ID'} to see and add the items inside it. Use Edit to change a container's details.`;
+  if (phone) {
+    const cols = [['containerType', 'Container Type'], ['containerId', 'Container ID'], ['location', 'Location']];
+    containerTableWrap.innerHTML = (rows.length ? HoardPhone.sortBar(cols, containerSortKey, containerSortDir, 'setContainerSort') : '') + phoneCards(rows.map(containerCard), 'No containers yet.');
+    return;
+  }
+  containerTableWrap.innerHTML = `
+    <table class="w-full min-w-[1000px] text-sm">
+      <thead class="text-left text-slate-300 border-b border-slate-700">
+        <tr>
+          <th class="px-3 py-2"><button onclick="setContainerSort('containerType')">Container Type${containerSortKey==='containerType' ? (containerSortDir==='asc' ? ' ↑':' ↓') : ''}</button></th>
+          <th class="px-3 py-2"><button onclick="setContainerSort('containerId')">Container ID${containerSortKey==='containerId' ? (containerSortDir==='asc' ? ' ↑':' ↓') : ''}</button></th>
+          <th class="px-3 py-2"><button onclick="setContainerSort('location')">Location${containerSortKey==='location' ? (containerSortDir==='asc' ? ' ↑':' ↓') : ''}</button></th>
+          <th class="px-3 py-2">Image</th>
+          <th class="px-3 py-2">Items</th>
+          <th class="px-3 py-2">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+      ${rows.length ? rows.map(c => `
+        <tr class="border-b border-slate-800">
+          <td class="px-3 py-2">${escapeHtml(c.containerType)}</td>
+          <td class="px-3 py-2"><button onclick="openContainerModal('${c.id}')" class="text-cyan-300 underline">${escapeHtml(c.containerId)}</button></td>
+          <td class="px-3 py-2">${escapeHtml(c.location)}</td>
+          <td class="px-3 py-2">${c.image ? `<img src="${c.image}" class="w-14 h-14 object-cover rounded" />` : '<span class="text-slate-500">None</span>'}</td>
+          <td class="px-3 py-2">${containerQty(c)}${(c.items?.length || 0) > 1 ? ` <span class="text-slate-500 text-xs">(${c.items.length} kinds)</span>` : ''}</td>
+          <td class="px-3 py-2 flex gap-2"><button onclick="editContainer('${c.id}')" class="px-2 py-1 rounded bg-amber-700">Edit</button><button onclick="deleteContainer('${c.id}')" class="px-2 py-1 rounded bg-rose-700">Delete</button></td>
+        </tr>`).join('') : '<tr><td colspan="6" class="px-3 py-6 text-slate-400">No containers yet.</td></tr>'}
+      </tbody>
+    </table>`;
+}
+
+function openContainerModal(id) {
+  activeContainerId = id;
+  const c = storageData.find(x => x.id === id);
+  if (!c) return;
+  modalContainerTitle.textContent = `${c.containerId} (${containerQty(c)} items)`;
+  resetItemForm();
+  containerModal.classList.remove('hidden');
+  renderItems();
+}
+function closeContainerModal() { containerModal.classList.add('hidden'); activeContainerId = null; resetItemForm(); }
+
+async function saveItem(event) {
+  event.preventDefault();
+  if (!activeContainerId) return;
+  const cidx = storageData.findIndex(c => c.id === activeContainerId);
+  if (cidx < 0) return;
+  const items = storageData[cidx].items || [];
+  const id = itemEditingId.value || uid();
+  const existing = items.find(i => i.id === id);
+  const uploadedImg = await fileToDataUrl(itemImage.files?.[0]);
+  const item = {
+    id,
+    description: itemDescription.value.trim(),
+    qty: Number(itemQty.value || 0),
+    image: uploadedImg || existing?.image || ''
+  };
+  const iidx = items.findIndex(i => i.id === id);
+  if (iidx >= 0) items[iidx] = item; else items.push(item);
+  storageData[cidx].items = items;
+  saveStorageData();
+  resetItemForm();
+  renderItems();
+  renderContainers();
+  renderSearchResults();
+}
+
+function refreshModalTitle() {
+  const c = storageData.find(x => x.id === activeContainerId);
+  if (c) modalContainerTitle.textContent = `${c.containerId} (${containerQty(c)} items)`;
+}
+
+function editItem(itemId) {
+  const c = storageData.find(x => x.id === activeContainerId);
+  const item = c?.items?.find(i => i.id === itemId);
+  if (!item) return;
+  itemEditingId.value = item.id;
+  itemDescription.value = item.description;
+  itemQty.value = item.qty;
+  setItemFormMode(item);
+  itemDescription.focus();
+}
+
+function setItemFormMode(item) {
+  const editing = !!item;
+  itemFormTitle.textContent = editing ? `Editing item: ${item.description}` : 'Add an item to this container';
+  itemSaveBtn.textContent = editing ? 'Save Changes' : 'Add Item';
+  itemSaveBtn.className = `px-4 py-2 rounded-lg font-semibold ${editing ? 'bg-amber-600 hover:bg-amber-500' : 'bg-cyan-600 hover:bg-cyan-500'}`;
+  itemCancelBtn.classList.toggle('hidden', !editing);
+  itemForm.classList.toggle('border-amber-500/70', editing);
+  itemForm.classList.toggle('border-cyan-700/60', !editing);
+}
+
+function deleteItem(itemId) {
+  const cidx = storageData.findIndex(c => c.id === activeContainerId);
+  if (cidx < 0) return;
+  storageData[cidx].items = (storageData[cidx].items || []).filter(i => i.id !== itemId);
+  saveStorageData();
+  renderItems();
+  renderContainers();
+  renderSearchResults();
+}
+
+function resetItemForm() { itemForm.reset(); itemEditingId.value = ''; setItemFormMode(null); }
+
+function renderItems() {
+  refreshModalTitle();
+  const c = storageData.find(x => x.id === activeContainerId);
+  const items = c?.items || [];
+  if (HoardPhone.on()) { itemTableWrap.innerHTML = phoneCards(items.map(itemCard), 'No items in this container yet.'); return; }
+  itemTableWrap.innerHTML = `
+    <table class="w-full min-w-[650px] text-sm">
+      <thead class="text-left text-slate-300 border-b border-slate-700">
+        <tr><th class="px-3 py-2">Description</th><th class="px-3 py-2">Qty</th><th class="px-3 py-2">Image</th><th class="px-3 py-2">Actions</th></tr>
+      </thead>
+      <tbody>
+        ${items.length ? items.map(i => `
+          <tr class="border-b border-slate-800">
+            <td class="px-3 py-2">${escapeHtml(i.description)}</td>
+            <td class="px-3 py-2">${i.qty}</td>
+            <td class="px-3 py-2">${i.image ? `<img src="${i.image}" class="w-14 h-14 object-cover rounded" />` : '<span class="text-slate-500">None</span>'}</td>
+            <td class="px-3 py-2 flex gap-2"><button onclick="editItem('${i.id}')" class="px-2 py-1 rounded bg-amber-700">Edit</button><button onclick="deleteItem('${i.id}')" class="px-2 py-1 rounded bg-rose-700">Delete</button></td>
+          </tr>`).join('') : '<tr><td colspan="4" class="px-3 py-5 text-slate-400">No items in this container yet.</td></tr>'}
+      </tbody>
+    </table>`;
+}
+
+function renderSearchResults() {
+  const q = globalSearch.value.trim().toLowerCase();
+  const results = [];
+  storageData.forEach(c => {
+    const items = c.items || [];
+    if (!items.length) {
+      const hay = `${c.containerType} ${c.containerId} ${c.location}`.toLowerCase();
+      if (hay.includes(q)) {
+        results.push({ containerType: c.containerType, containerId: c.containerId, location: c.location, description: '', qty: '', image: c.image || '' });
+      }
+      return;
+    }
+    items.forEach(i => {
+      const hay = `${c.containerType} ${c.containerId} ${c.location} ${i.description} ${i.qty}`.toLowerCase();
+      if (hay.includes(q)) {
+        results.push({ containerType: c.containerType, containerId: c.containerId, location: c.location, description: i.description, qty: i.qty, image: i.image || c.image || '' });
+      }
+    });
+  });
+
+  if (HoardPhone.on()) { searchResultsWrap.innerHTML = phoneCards(results.map(resultCard), 'No matching records.'); return; }
+  searchResultsWrap.innerHTML = `
+    <table class="w-full min-w-[900px] text-sm">
+      <thead class="text-left text-slate-300 border-b border-slate-700">
+        <tr><th class="px-3 py-2">Container Type</th><th class="px-3 py-2">Container ID</th><th class="px-3 py-2">Location</th><th class="px-3 py-2">Item Description</th><th class="px-3 py-2">Qty</th><th class="px-3 py-2">Image</th></tr>
+      </thead>
+      <tbody>
+        ${results.length ? results.map(r => `
+          <tr class="border-b border-slate-800">
+            <td class="px-3 py-2">${escapeHtml(r.containerType)}</td>
+            <td class="px-3 py-2">${escapeHtml(r.containerId)}</td>
+            <td class="px-3 py-2">${escapeHtml(r.location)}</td>
+            <td class="px-3 py-2">${escapeHtml(r.description)}</td>
+            <td class="px-3 py-2">${escapeHtml(r.qty)}</td>
+            <td class="px-3 py-2">${r.image ? `<img src="${r.image}" class="w-14 h-14 object-cover rounded" />` : '<span class="text-slate-500">None</span>'}</td>
+          </tr>`).join('') : '<tr><td colspan="6" class="px-3 py-6 text-slate-400">No matching records.</td></tr>'}
+      </tbody>
+    </table>`;
+}
+
+function updateStats() {
+  const containers = storageData.length;
+  const items = storageData.reduce((acc, c) => acc + containerQty(c), 0);
+  stats.textContent = `${containers} containers • ${items} stored items`;
+}
+
+// ---- Spreadsheet import / export (CSV, which Excel opens and saves) ----
+const CSV_HEADERS = ['Container Type', 'Container ID', 'Location', 'Item Description', 'Qty'];
+
+function csvCell(v) {
+  const s = String(v ?? '');
+  return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+}
+
+function exportContainersCsv() {
+  const rows = [CSV_HEADERS];
+  storageData.forEach(c => {
+    const items = c.items || [];
+    if (!items.length) rows.push([c.containerType, c.containerId, c.location, '', '']);
+    items.forEach(i => rows.push([c.containerType, c.containerId, c.location, i.description, i.qty]));
+  });
+  // The BOM makes Excel read accented characters correctly.
+  const csv = '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `hoard-storage-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  text = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',' || ch === ';' || ch === '\t') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += ch;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim() !== ''));
+}
+
+// Import adds new containers and items and updates matching ones (by Container ID, then
+// Item Description). It never deletes anything, and images already in the app are kept.
+async function importContainersCsv(input) {
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file || collectionView.readOnly) return;
+  const rows = parseCsv(await file.text());
+  if (!rows.length) return showImportStatus('That file is empty.', true);
+
+  const norm = s => String(s ?? '').trim().toLowerCase();
+  const header = rows[0].map(norm);
+  const col = name => header.indexOf(name.toLowerCase());
+  let idx = { type: col('Container Type'), id: col('Container ID'), loc: col('Location'), desc: col('Item Description'), qty: col('Qty') };
+  let body = rows.slice(1);
+  if (idx.id < 0) {
+    // No header row: assume the columns are in the export order.
+    idx = { type: 0, id: 1, loc: 2, desc: 3, qty: 4 };
+    body = rows;
+  }
+  const get = (r, k) => (idx[k] >= 0 ? String(r[idx[k]] ?? '').trim() : '');
+
+  let newContainers = 0, updatedContainers = 0, newItems = 0, updatedItems = 0, skipped = 0;
+  const touched = new Set();
+  body.forEach(r => {
+    const cid = get(r, 'id');
+    if (!cid) { skipped++; return; }
+    let c = storageData.find(x => norm(x.containerId) === norm(cid));
+    if (!c) {
+      c = { id: uid(), containerType: get(r, 'type'), containerId: cid, location: get(r, 'loc'), image: '', items: [] };
+      storageData.push(c);
+      newContainers++;
+      touched.add(c.id);
+    } else if (!touched.has(c.id)) {
+      if (get(r, 'type')) c.containerType = get(r, 'type');
+      if (get(r, 'loc')) c.location = get(r, 'loc');
+      touched.add(c.id);
+      updatedContainers++;
+    }
+    const desc = get(r, 'desc');
+    if (!desc) return;
+    const qty = Math.max(0, Math.round(Number(get(r, 'qty').replace(/[^0-9.\-]/g, '')) || 0));
+    c.items = c.items || [];
+    const existing = c.items.find(i => norm(i.description) === norm(desc));
+    if (existing) { existing.qty = qty; updatedItems++; }
+    else { c.items.push({ id: uid(), description: desc, qty, image: '' }); newItems++; }
+  });
+
+  saveStorageData();
+  renderContainers();
+  renderSearchResults();
+  showImportStatus(`Imported ${file.name}: ${newContainers} new containers, ${updatedContainers} updated; ${newItems} new items, ${updatedItems} updated.` + (skipped ? ` ${skipped} rows had no Container ID and were skipped.` : ''));
+}
+
+function showImportStatus(text, isError) {
+  importStatus.textContent = text;
+  importStatus.classList.remove('hidden');
+  importStatus.classList.toggle('border-rose-600/50', !!isError);
+  importStatus.classList.toggle('bg-rose-900/30', !!isError);
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+}
+
+updateStats();
+renderContainers();
+renderSearchResults();
+</script>
+</body>
+</html>

@@ -1,0 +1,1594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hoard: Collection Keeper</title>
+    <link rel="stylesheet" href="tailwind.css">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="icon" href="icon-512.png">
+    <meta name="theme-color" content="#020617">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Hoard">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <script src="webapp.js"></script>
+    <style>
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: .5;
+            }
+        }
+        
+        @keyframes float {
+            0%, 100% {
+                transform: translateY(0px);
+            }
+            50% {
+                transform: translateY(-20px);
+            }
+        }
+        
+        .fade-in-up {
+            animation: fadeInUp 0.6s ease-out forwards;
+            opacity: 0;
+        }
+        
+        .pulse-slow {
+            animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        
+        .float {
+            animation: float 6s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-white min-h-screen">
+    
+    <!-- overflow-x-clip, not overflow-hidden: hidden would stop the sidebar from staying put while the page scrolls -->
+    <div class="min-h-screen overflow-x-clip">
+        <!-- Animated Background -->
+        <div class="fixed inset-0 opacity-30">
+            <div class="absolute top-0 left-0 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl pulse-slow"></div>
+            <div class="absolute top-1/3 right-0 w-96 h-96 bg-cyan-500/20 rounded-full blur-3xl pulse-slow" style="animation-delay: 1s"></div>
+            <div class="absolute bottom-0 left-1/3 w-96 h-96 bg-pink-500/20 rounded-full blur-3xl pulse-slow" style="animation-delay: 2s"></div>
+        </div>
+        
+        <div class="relative z-10 flex min-h-screen">
+            <!-- Sidebar (signed in only): account, Account page, Shared with me, Admin, User guide, Support. Collapsible like the game pages. -->
+            <aside id="homeSidebar" class="hidden shrink-0 border-r border-slate-700/50 bg-slate-900/60 backdrop-blur-sm"></aside>
+            <div class="flex-1 min-w-0">
+            <div id="view-home">
+            <!-- Header -->
+            <header class="pt-10 lg:pt-14 2xl:pt-20 pb-8 lg:pb-12 2xl:pb-16 px-6 lg:px-10">
+                <div class="max-w-[2400px] mx-auto text-center">
+                    <div class="inline-block mb-6 px-6 py-3 bg-gradient-to-r from-purple-600/20 via-pink-600/20 to-cyan-600/20 rounded-full border border-purple-500/30 backdrop-blur-sm">
+                        <span class="text-sm font-semibold tracking-widest text-purple-300">COLLECTION KEEPER</span>
+                    </div>
+                    <h1 class="text-6xl lg:text-7xl 2xl:text-8xl font-black mb-6 2xl:mb-8 tracking-tight">
+                        <span class="bg-gradient-to-r from-purple-400 via-pink-400 to-cyan-400 bg-clip-text text-transparent">
+                            Hoard
+                        </span>
+                    </h1>
+                    <p class="text-lg lg:text-xl 2xl:text-2xl text-slate-400 font-light max-w-3xl mx-auto leading-relaxed">
+                        Your ultimate collection hub. Organize, track, and manage your trading cards, LEGO sets, books, and Blokees all in one place.
+                    </p>
+                </div>
+            </header>
+            
+            <!-- Main Collections Grid -->
+            <main class="px-6 lg:px-10 pb-16">
+                <div class="max-w-[2400px] mx-auto">
+
+                    <!-- All Collections: totals and search across every collection -->
+                    <section id="overview" class="hidden mb-10 rounded-3xl bg-slate-900/60 border border-slate-700/50 backdrop-blur-sm p-6 md:p-8">
+                        <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
+                            <div>
+                                <h2 class="text-3xl font-black">All Collections</h2>
+                                <p id="overviewSummary" class="text-slate-400 mt-1"></p>
+                            </div>
+                            <input id="overviewSearch" type="search" oninput="renderOverviewResults()" placeholder="Search everything you own..." class="w-full md:w-96 px-4 py-3 rounded-xl bg-slate-800 border border-slate-600 focus:outline-none focus:border-purple-500">
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 mb-4">
+                            <span class="text-sm text-slate-400 mr-1">Show:</span>
+                            <div id="collectionToggles" class="flex flex-wrap gap-2"></div>
+                        </div>
+                        <div id="overviewTotals" class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr))"></div>
+                        <div id="overviewResults" class="mt-6"></div>
+                    </section>
+
+                    <div id="collectionTiles" class="grid gap-6 2xl:gap-8" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr))">
+                        
+                        <!-- Card Vault -->
+                        <a href="card-collector-app (1).html" data-collection-key="card-vault" class="group fade-in-up" style="animation-delay: 0s">
+                            <div class="relative h-full min-h-[320px] lg:min-h-[380px] 2xl:min-h-[460px] rounded-3xl overflow-hidden bg-gradient-to-br from-slate-800/50 to-slate-900/50 border border-slate-700/50 backdrop-blur-sm transition-all duration-500 hover:scale-105 hover:border-amber-500/50 hover:shadow-2xl hover:shadow-amber-500/20">
+                                <!-- Background Pattern -->
+                                <div class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500" style="background: radial-gradient(circle at 50% 50%, rgba(251, 191, 36, 0.15) 0%, transparent 70%)"></div>
+                                
+                                <!-- Content -->
+                                <div class="relative h-full p-6 lg:p-8 2xl:p-10 flex flex-col">
+                                    <!-- Icon -->
+                                    <div class="w-16 h-16 lg:w-20 lg:h-20 2xl:w-24 2xl:h-24 rounded-3xl bg-gradient-to-br from-amber-600 to-orange-700 flex items-center justify-center mb-6 2xl:mb-8 transform transition-all duration-500 group-hover:scale-110 group-hover:rotate-6 float">
+                                        <svg class="w-9 h-9 2xl:w-12 2xl:h-12 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+                                        </svg>
+                                    </div>
+                                    
+                                    <!-- Title -->
+                                    <h2 class="text-3xl 2xl:text-4xl font-black mb-3 2xl:mb-4 leading-tight group-hover:text-amber-400 transition-colors">
+                                        Card Vault
+                                    </h2>
+                                    
+                                    <!-- Description -->
+                                    <p class="text-slate-400 text-base 2xl:text-lg mb-6 2xl:mb-8 leading-relaxed">
+                                        Magic: The Gathering, Star Wars, and Transformers trading card collections
+                                    </p>
+                                    
+                                    <!-- Stats Badge -->
+                                    <div class="mt-auto">
+                                        <div class="inline-flex items-center gap-3 px-5 py-3 bg-amber-500/20 rounded-xl border border-amber-500/30">
+                                            <div class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></div>
+                                            <span class="text-sm font-semibold text-amber-300">70,000+ Cards</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <!-- Glow Effect -->
+                                <div class="absolute inset-0 rounded-3xl bg-gradient-to-br from-amber-600 to-orange-700 opacity-0 group-hover:opacity-20 blur-2xl transition-opacity duration-500 -z-10"></div>
+                            </div>
+                        </a>
+                        
+                        <!-- LEGO -->
+                        <a href="lego-collection (1).html" data-collection-key="lego" class="group fade-in-up" style="animation-delay: 0.15s">
+                            <div class="relative h-full min-h-[320px] lg:min-h-[380px] 2xl:min-h-[460px] rounded-3xl overflow-hidden bg-gradient-to-br from-slate-800/50 to-slate-900/50 border border-slate-700/50 backdrop-blur-sm transition-all duration-500 hover:scale-105 hover:border-red-500/50 hover:shadow-2xl hover:shadow-red-500/20">
+                                <!-- Background Pattern -->
+                                <div class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500" style="background: radial-gradient(circle at 50% 50%, rgba(239, 68, 68, 0.15) 0%, transparent 70%)"></div>
+                                
+                                <!-- Content -->
+                                <div class="relative h-full p-6 lg:p-8 2xl:p-10 flex flex-col">
+                                    <!-- Icon -->
+                                    <div class="w-16 h-16 lg:w-20 lg:h-20 2xl:w-24 2xl:h-24 rounded-3xl bg-gradient-to-br from-red-600 to-rose-700 flex items-center justify-center mb-6 2xl:mb-8 transform transition-all duration-500 group-hover:scale-110 group-hover:rotate-6 float" style="animation-delay: 1s">
+                                        <svg class="w-9 h-9 2xl:w-12 2xl:h-12 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                                        </svg>
+                                    </div>
+                                    
+                                    <!-- Title -->
+                                    <h2 class="text-3xl 2xl:text-4xl font-black mb-3 2xl:mb-4 leading-tight group-hover:text-red-400 transition-colors">
+                                        LEGO
+                                    </h2>
+                                    
+                                    <!-- Description -->
+                                    <p class="text-slate-400 text-base 2xl:text-lg mb-6 2xl:mb-8 leading-relaxed">
+                                        Track your LEGO sets, themes, minifigures, and building instructions
+                                    </p>
+                                    
+                                    <!-- Stats Badge -->
+                                    <div class="mt-auto">
+                                        <div class="inline-flex items-center gap-3 px-5 py-3 bg-red-500/20 rounded-xl border border-red-500/30">
+                                            <div class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></div>
+                                            <span class="text-sm font-semibold text-red-300">Coming Soon</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <!-- Glow Effect -->
+                                <div class="absolute inset-0 rounded-3xl bg-gradient-to-br from-red-600 to-rose-700 opacity-0 group-hover:opacity-20 blur-2xl transition-opacity duration-500 -z-10"></div>
+                            </div>
+                        </a>
+                        
+                        <!-- Book Worm -->
+                        <a href="book-worm-collection.html" data-collection-key="book-worm" class="group fade-in-up" style="animation-delay: 0.3s">
+                            <div class="relative h-full min-h-[320px] lg:min-h-[380px] 2xl:min-h-[460px] rounded-3xl overflow-hidden bg-gradient-to-br from-slate-800/50 to-slate-900/50 border border-slate-700/50 backdrop-blur-sm transition-all duration-500 hover:scale-105 hover:border-indigo-500/50 hover:shadow-2xl hover:shadow-indigo-500/20">
+                                <div class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500" style="background: radial-gradient(circle at 50% 50%, rgba(99, 102, 241, 0.15) 0%, transparent 70%)"></div>
+                                <div class="relative h-full p-6 lg:p-8 2xl:p-10 flex flex-col">
+                                    <div class="w-16 h-16 lg:w-20 lg:h-20 2xl:w-24 2xl:h-24 rounded-3xl bg-gradient-to-br from-indigo-600 to-violet-700 flex items-center justify-center mb-6 2xl:mb-8 transform transition-all duration-500 group-hover:scale-110 group-hover:rotate-6 float" style="animation-delay: 1s">
+                                        <svg class="w-9 h-9 2xl:w-12 2xl:h-12 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.483 9.246 5 7.5 5S4.168 5.483 3 6.253v13C4.168 18.483 5.754 18 7.5 18s3.332.483 4.5 1.253m0-13C13.168 5.483 14.754 5 16.5 5c1.746 0 3.332.483 4.5 1.253v13C19.832 18.483 18.246 18 16.5 18c-1.746 0-3.332.483-4.5 1.253" />
+                                        </svg>
+                                    </div>
+                                    <h2 class="text-3xl 2xl:text-4xl font-black mb-3 2xl:mb-4 leading-tight group-hover:text-indigo-300 transition-colors">Book Worm</h2>
+                                    <p class="text-slate-400 text-base 2xl:text-lg mb-6 2xl:mb-8 leading-relaxed">Catalog your books with ISBN, authors, loan tracking, tags, and custom book lists.</p>
+                                    <div class="mt-auto">
+                                        <div class="inline-flex items-center gap-3 px-5 py-3 bg-indigo-500/20 rounded-xl border border-indigo-500/30">
+                                            <div class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></div>
+                                            <span class="text-sm font-semibold text-indigo-200">Loan + Tag Tracking</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="absolute inset-0 rounded-3xl bg-gradient-to-br from-indigo-600 to-violet-700 opacity-0 group-hover:opacity-20 blur-2xl transition-opacity duration-500 -z-10"></div>
+                            </div>
+                        </a>
+
+                        <!-- Blokees -->
+                        <a href="blokees-collection (1).html" data-collection-key="blokees" class="group fade-in-up" style="animation-delay: 0.3s">
+                            <div class="relative h-full min-h-[320px] lg:min-h-[380px] 2xl:min-h-[460px] rounded-3xl overflow-hidden bg-gradient-to-br from-slate-800/50 to-slate-900/50 border border-slate-700/50 backdrop-blur-sm transition-all duration-500 hover:scale-105 hover:border-emerald-500/50 hover:shadow-2xl hover:shadow-emerald-500/20">
+                                <!-- Background Pattern -->
+                                <div class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500" style="background: radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.15) 0%, transparent 70%)"></div>
+                                
+                                <!-- Content -->
+                                <div class="relative h-full p-6 lg:p-8 2xl:p-10 flex flex-col">
+                                    <!-- Icon -->
+                                    <div class="w-16 h-16 lg:w-20 lg:h-20 2xl:w-24 2xl:h-24 rounded-3xl bg-gradient-to-br from-emerald-600 to-green-700 flex items-center justify-center mb-6 2xl:mb-8 transform transition-all duration-500 group-hover:scale-110 group-hover:rotate-6 float" style="animation-delay: 2s">
+                                        <svg class="w-9 h-9 2xl:w-12 2xl:h-12 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                                        </svg>
+                                    </div>
+                                    
+                                    <!-- Title -->
+                                    <h2 class="text-3xl 2xl:text-4xl font-black mb-3 2xl:mb-4 leading-tight group-hover:text-emerald-400 transition-colors">
+                                        Blokees
+                                    </h2>
+                                    
+                                    <!-- Description -->
+                                    <p class="text-slate-400 text-base 2xl:text-lg mb-6 2xl:mb-8 leading-relaxed">
+                                        Track your buildable action figures from Transformers, Marvel, Pokémon & more
+                                    </p>
+                                    
+                                    <!-- Stats Badge -->
+                                    <div class="mt-auto">
+                                        <div class="inline-flex items-center gap-3 px-5 py-3 bg-emerald-500/20 rounded-xl border border-emerald-500/30">
+                                            <div class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
+                                            <span class="text-sm font-semibold text-emerald-300">60+ Figures • 7 Series</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <!-- Glow Effect -->
+                                <div class="absolute inset-0 rounded-3xl bg-gradient-to-br from-emerald-600 to-green-700 opacity-0 group-hover:opacity-20 blur-2xl transition-opacity duration-500 -z-10"></div>
+                            </div>
+                        </a>
+
+                        <!-- Boom Sticks -->
+                        <a href="boom-sticks-collection.html" data-collection-key="boom-sticks" class="group fade-in-up" style="animation-delay: 0.35s">
+                            <div class="relative h-full min-h-[320px] lg:min-h-[380px] 2xl:min-h-[460px] rounded-3xl overflow-hidden bg-gradient-to-br from-slate-800/50 to-slate-900/50 border border-slate-700/50 backdrop-blur-sm transition-all duration-500 hover:scale-105 hover:border-rose-500/50 hover:shadow-2xl hover:shadow-rose-500/20">
+                                <div class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500" style="background: radial-gradient(circle at 50% 50%, rgba(244, 63, 94, 0.15) 0%, transparent 70%)"></div>
+                                <div class="relative h-full p-6 lg:p-8 2xl:p-10 flex flex-col">
+                                    <div class="w-16 h-16 lg:w-20 lg:h-20 2xl:w-24 2xl:h-24 rounded-3xl bg-gradient-to-br from-rose-600 to-orange-700 flex items-center justify-center mb-6 2xl:mb-8">
+                                        <span class="text-3xl">🎯</span>
+                                    </div>
+                                    <h2 class="text-3xl 2xl:text-4xl font-black mb-3 2xl:mb-4 leading-tight group-hover:text-rose-300 transition-colors">Boom Sticks</h2>
+                                    <p class="text-slate-400 text-base 2xl:text-lg mb-6 2xl:mb-8 leading-relaxed">Track Make, Model, Serial Number, caliber, costs, and serial-linked image records.</p>
+                                    <div class="mt-auto"><div class="inline-flex items-center gap-3 px-5 py-3 bg-rose-500/20 rounded-xl border border-rose-500/30"><div class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></div><span class="text-sm font-semibold text-rose-200">Sortable table + serial media</span></div></div>
+                                </div>
+                            </div>
+                        </a>
+
+                        <!-- Storage -->
+                        <a href="storage-collection.html" data-collection-key="storage" class="group fade-in-up" style="animation-delay: 0.4s">
+                            <div class="relative h-full min-h-[320px] lg:min-h-[380px] 2xl:min-h-[460px] rounded-3xl overflow-hidden bg-gradient-to-br from-slate-800/50 to-slate-900/50 border border-slate-700/50 backdrop-blur-sm transition-all duration-500 hover:scale-105 hover:border-cyan-500/50 hover:shadow-2xl hover:shadow-cyan-500/20">
+                                <div class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500" style="background: radial-gradient(circle at 50% 50%, rgba(34, 211, 238, 0.15) 0%, transparent 70%)"></div>
+                                <div class="relative h-full p-6 lg:p-8 2xl:p-10 flex flex-col">
+                                    <div class="w-16 h-16 lg:w-20 lg:h-20 2xl:w-24 2xl:h-24 rounded-3xl bg-gradient-to-br from-cyan-600 to-blue-700 flex items-center justify-center mb-6 2xl:mb-8">
+                                        <span class="text-3xl">📦</span>
+                                    </div>
+                                    <h2 class="text-3xl 2xl:text-4xl font-black mb-3 2xl:mb-4 leading-tight group-hover:text-cyan-300 transition-colors">Storage</h2>
+                                    <p class="text-slate-400 text-base 2xl:text-lg mb-6 2xl:mb-8 leading-relaxed">Manage containers and nested items with edit/delete, images, and full inventory search.</p>
+                                    <div class="mt-auto"><div class="inline-flex items-center gap-3 px-5 py-3 bg-cyan-500/20 rounded-xl border border-cyan-500/30"><div class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></div><span class="text-sm font-semibold text-cyan-200">Containers + nested item lookup</span></div></div>
+                                </div>
+                            </div>
+                        </a>
+
+                        <!-- Milwaukee -->
+                        <a href="milwaukee-collection.html" data-collection-key="milwaukee" class="group fade-in-up" style="animation-delay: 0.45s">
+                            <div class="relative h-full min-h-[320px] lg:min-h-[380px] 2xl:min-h-[460px] rounded-3xl overflow-hidden bg-gradient-to-br from-slate-800/50 to-slate-900/50 border border-slate-700/50 backdrop-blur-sm transition-all duration-500 hover:scale-105 hover:border-red-500/50 hover:shadow-2xl hover:shadow-red-500/20">
+                                <div class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500" style="background: radial-gradient(circle at 50% 50%, rgba(239, 68, 68, 0.15) 0%, transparent 70%)"></div>
+                                <div class="relative h-full p-6 lg:p-8 2xl:p-10 flex flex-col">
+                                    <div class="w-16 h-16 lg:w-20 lg:h-20 2xl:w-24 2xl:h-24 rounded-3xl bg-gradient-to-br from-red-600 to-red-800 flex items-center justify-center mb-6 2xl:mb-8">
+                                        <span class="text-3xl">🔧</span>
+                                    </div>
+                                    <h2 class="text-3xl 2xl:text-4xl font-black mb-3 2xl:mb-4 leading-tight group-hover:text-red-300 transition-colors">Milwaukee</h2>
+                                    <p class="text-slate-400 text-base 2xl:text-lg mb-6 2xl:mb-8 leading-relaxed">Find M12, M18, MX FUEL and PACKOUT tools, mark what you own, and keep serial numbers, receipts and PACKOUT contents.</p>
+                                    <div class="mt-auto"><div class="inline-flex items-center gap-3 px-5 py-3 bg-red-500/20 rounded-xl border border-red-500/30"><div class="w-2 h-2 rounded-full bg-red-400 animate-pulse"></div><span class="text-sm font-semibold text-red-200">My Tools + receipts + PACKOUT</span></div></div>
+                                </div>
+                            </div>
+                        </a>
+
+                        <!-- Vehicles -->
+                        <a href="vehicles-collection.html" data-collection-key="vehicles" class="group fade-in-up" style="animation-delay: 0.5s">
+                            <div class="relative h-full min-h-[320px] lg:min-h-[380px] 2xl:min-h-[460px] rounded-3xl overflow-hidden bg-gradient-to-br from-slate-800/50 to-slate-900/50 border border-slate-700/50 backdrop-blur-sm transition-all duration-500 hover:scale-105 hover:border-sky-500/50 hover:shadow-2xl hover:shadow-sky-500/20">
+                                <div class="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500" style="background: radial-gradient(circle at 50% 50%, rgba(14, 165, 233, 0.15) 0%, transparent 70%)"></div>
+                                <div class="relative h-full p-6 lg:p-8 2xl:p-10 flex flex-col">
+                                    <div class="w-16 h-16 lg:w-20 lg:h-20 2xl:w-24 2xl:h-24 rounded-3xl bg-gradient-to-br from-sky-500 to-indigo-700 flex items-center justify-center mb-6 2xl:mb-8">
+                                        <span class="text-3xl">🚗</span>
+                                    </div>
+                                    <h2 class="text-3xl 2xl:text-4xl font-black mb-3 2xl:mb-4 leading-tight group-hover:text-sky-300 transition-colors">Vehicles</h2>
+                                    <p class="text-slate-400 text-base 2xl:text-lg mb-6 2xl:mb-8 leading-relaxed">Cars, trucks, ATVs, UTVs, mowers, tractors and machines: VIN, plate, parts and fluids, maintenance records and mods, with receipts.</p>
+                                    <div class="mt-auto"><div class="inline-flex items-center gap-3 px-5 py-3 bg-sky-500/20 rounded-xl border border-sky-500/30"><div class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></div><span class="text-sm font-semibold text-sky-200">Maintenance + mods + receipts</span></div></div>
+                                </div>
+                            </div>
+                        </a>
+                        
+                    </div>
+                </div>
+            </main>
+            
+            <!-- Footer -->
+            <footer class="px-6 lg:px-10 pb-16">
+                <div class="max-w-[2400px] mx-auto">
+                    <!-- Stats Bar -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+                        <div class="bg-slate-800/30 rounded-2xl border border-slate-700/50 backdrop-blur-sm p-6 text-center fade-in-up" style="animation-delay: 0.4s">
+                            <div class="text-4xl font-black mb-2 bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent">6</div>
+                            <div class="text-sm text-slate-400 font-medium">Collections</div>
+                        </div>
+                        <div class="bg-slate-800/30 rounded-2xl border border-slate-700/50 backdrop-blur-sm p-6 text-center fade-in-up" style="animation-delay: 0.5s">
+                            <div class="text-4xl font-black mb-2 bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-transparent">∞</div>
+                            <div class="text-sm text-slate-400 font-medium">Possibilities</div>
+                        </div>
+                        <div class="bg-slate-800/30 rounded-2xl border border-slate-700/50 backdrop-blur-sm p-6 text-center fade-in-up" style="animation-delay: 0.6s">
+                            <div class="text-4xl font-black mb-2 bg-gradient-to-r from-cyan-400 to-blue-400 bg-clip-text text-transparent">1</div>
+                            <div class="text-sm text-slate-400 font-medium">Collector</div>
+                        </div>
+                    </div>
+                    
+                    <!-- Footer Text -->
+                    <div class="text-center">
+                        <div class="inline-flex items-center gap-3 px-6 py-3 bg-slate-800/50 rounded-full border border-slate-700/50 backdrop-blur-sm">
+                            <div class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
+                            <span class="text-sm text-slate-400">Built with passion for collectors, by collectors</span>
+                        </div>
+                    </div>
+                </div>
+            </footer>
+            </div>
+
+            <!-- Account page (Bob's call, 1.9.14): profile on this PC + online account in one place. -->
+            <section id="view-account" class="hidden px-6 lg:px-10 py-10 max-w-[1600px]">
+                <button onclick="showHomeView('home')" class="mb-6 text-slate-300 hover:text-white text-sm">← Back to collections</button>
+                <h2 class="text-4xl font-black mb-2 bg-gradient-to-r from-purple-400 via-pink-400 to-cyan-400 bg-clip-text text-transparent">Account</h2>
+                <p class="text-slate-400 mb-8">Your profile on this PC and your online account.</p>
+                <div class="grid gap-6 xl:grid-cols-2 items-start">
+                    <div class="bg-slate-900/80 border border-slate-700 rounded-2xl p-6">
+                        <h3 class="text-xl font-bold mb-1">Profile on this PC</h3>
+                        <p class="text-xs text-slate-400 mb-4">Name, email, which collections show, and sharing with other profiles on this PC.</p>
+                        <div id="settingsMessage" class="hidden mb-4 rounded-lg px-4 py-3 text-sm bg-emerald-900/60 border border-emerald-700 text-emerald-100"></div>
+                        <form onsubmit="saveSettings(event)" class="space-y-4">
+                            <label class="block text-sm text-slate-300">Display name
+                                <input id="settingsDisplayName" required class="mt-1 w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-white" /></label>
+                            <label class="block text-sm text-slate-300">Email
+                                <input id="settingsEmail" required type="email" class="mt-1 w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-white" /></label>
+                            <div>
+                                <p class="text-sm text-slate-300 mb-1">Collections shown on your account</p>
+                                <p class="text-xs text-slate-400 mb-2">Turning one off hides it from the hub, totals and search. Its data is kept.</p>
+                                <div class="grid sm:grid-cols-2 gap-1">
+                                    <label class="block"><input type="checkbox" id="settingCollectionCard"> Card Vault</label>
+                                    <label class="block"><input type="checkbox" id="settingCollectionLego"> LEGO</label>
+                                    <label class="block"><input type="checkbox" id="settingCollectionBlokees"> Blokees</label>
+                                    <label class="block"><input type="checkbox" id="settingCollectionBookWorm"> Book Worm</label>
+                                    <label class="block"><input type="checkbox" id="settingCollectionBoomSticks"> Boom Sticks</label>
+                                    <label class="block"><input type="checkbox" id="settingCollectionStorage"> Storage</label>
+                                    <label class="block"><input type="checkbox" id="settingCollectionMilwaukee"> Milwaukee</label>
+                                    <label class="block"><input type="checkbox" id="settingCollectionVehicles"> Vehicles</label>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-sm text-slate-300 mb-2">Read-only sharing with profiles on this PC</label>
+                                <p class="text-xs text-slate-400 mb-3">Choose other profiles on this PC, and which collections they can view in read-only mode. To share with a friend on another PC, use <b>Share with friends</b> under Online account.</p>
+                                <div id="sharePermissionsEditor" class="space-y-2"></div>
+                            </div>
+                            <button class="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 font-semibold">Save profile</button>
+                        </form>
+                    </div>
+                    <div id="onlineAccountCard" class="bg-slate-900/80 border border-slate-700 rounded-2xl p-6">
+                        <h3 class="text-xl font-bold mb-4"><span id="cloudDot" class="inline-block w-2.5 h-2.5 rounded-full bg-slate-400 mr-2 align-middle"></span>Online account</h3>
+                        <div id="cloudMessage" class="hidden mb-4 rounded-lg px-4 py-3 text-sm"></div>
+                        <div id="cloudContent"></div>
+                    </div>
+                </div>
+            </section>
+            </div>
+        </div>
+    </div>
+    
+
+
+    <div id="authScreen" class="fixed inset-0 z-40 bg-slate-950/95 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-md">
+            <div id="authMessage" class="hidden mb-3 rounded-lg px-4 py-3 text-sm"></div>
+            <div id="signInCard" class="bg-slate-900 border border-slate-700 rounded-2xl p-6">
+                <h2 class="text-2xl font-black mb-2">Sign In</h2>
+                <p class="text-slate-400 text-sm mb-4">Use your Hoard account.</p>
+                <form onsubmit="loginUser(event)" class="space-y-3">
+                    <input id="loginIdentifier" required placeholder="Email (or display name)" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
+                    <input id="loginPassword" required type="password" placeholder="Password" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
+                    <button id="loginButton" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-semibold disabled:opacity-50">Sign in</button>
+                </form>
+                <p class="text-sm text-slate-400 mt-4 text-center">New to Hoard? <button type="button" onclick="showAuthCard('register')" class="text-cyan-300 hover:text-cyan-200 underline font-semibold">Create an account</button></p>
+            </div>
+            <div id="registerCard" class="hidden bg-slate-900 border border-slate-700 rounded-2xl p-6">
+                <h2 class="text-2xl font-black mb-2">Create Account</h2>
+                <p class="text-slate-400 text-sm mb-4">Makes your Hoard account, online too, so you can use it on another PC and share collections with friends.</p>
+                <form onsubmit="registerUser(event)" class="space-y-3">
+                    <input id="registerDisplayName" required placeholder="Display name" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
+                    <input id="registerEmail" required type="email" placeholder="Email" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
+                    <input id="registerPassword" required type="password" minlength="6" placeholder="Password (min 6)" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
+                    <button id="registerButton" class="w-full py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 font-semibold disabled:opacity-50">Create account</button>
+                </form>
+                <p class="text-sm text-slate-400 mt-4 text-center">Already have an account? <button type="button" onclick="showAuthCard('signin')" class="text-emerald-300 hover:text-emerald-200 underline font-semibold">Sign in</button></p>
+            </div>
+        </div>
+    </div>
+
+
+    <div id="adminModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+        <div class="w-full max-w-4xl bg-slate-900 border border-slate-700 rounded-2xl p-6 max-h-[85vh] overflow-auto">
+            <div class="flex justify-between items-center mb-4"><h3 class="text-xl font-bold">Admin User Editor</h3><button onclick="closeAdmin()">✕</button></div>
+            <div id="adminUsersTable"></div>
+        </div>
+    </div>
+
+    <div id="sharedWithMeModal" class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+        <div class="w-full max-w-3xl bg-slate-900 border border-slate-700 rounded-2xl p-6 max-h-[85vh] overflow-auto">
+            <div class="flex justify-between items-center mb-4"><h3 class="text-xl font-bold">Collections Shared With Me</h3><button onclick="closeSharedWithMe()">✕</button></div>
+            <div id="sharedWithMeContent" class="space-y-3"></div>
+        </div>
+    </div>
+
+
+
+    <script src="collector-store.js"></script>
+    <script>window.HOARD_SYNC_DOWNLOADS = true; // the home page also brings down changes made on another PC</script>
+    <script src="hoard-cloud.js"></script>
+    <script src="vehicle-files.js"></script>
+    <script src="user-guide.js"></script>
+    <script src="phone.js"></script>
+    <script>
+        // ---- User guide (Bob's call). KEEP UP TO DATE: any change to how the home page works must update this text. ----
+        function openGuide() {
+            HoardGuide.open({
+                label: 'Hoard', title: 'Home page',
+                html: `
+                    <p>The start page of Hoard. Each big tile opens one collection: Card Vault, LEGO, Blokees, Book Worm, Boom Sticks, Storage, Milwaukee (your Milwaukee tools) and Vehicles (cars, trucks, ATVs, mowers, tractors and machines, with their maintenance). Every collection page has its own <b>User guide</b> at the bottom of its sidebar. The sidebar on the left holds your account and the buttons below.</p>`,
+                sections: [
+                    { title: 'All Collections', html: `
+                        <ul>
+                            <li>The panel at the top shows totals for each collection you have turned on.</li>
+                            <li><b>Search everything you own...</b> searches all your collections at once (cards, sets, figures, books, items...).</li>
+                            <li><b>Show</b>: click a collection's switch to turn it off or on. A collection that's off drops out of the tiles, the totals and the search, but nothing in it is deleted.</li>
+                        </ul>` },
+                    { title: 'Sidebar', html: `
+                        <ul>
+                            <li>The box at the top shows who is signed in, with a dot for your online account (green: synced; amber: changes on their way up, or no internet; red: needs you, see Account; grey: not signed in online). Click it to open your <b>Account</b>.</li>
+                            <li><b>Collections</b> shows the collection tiles; <b>Account</b> opens the Account page (below).</li>
+                            <li><b>Shared with me</b>: collections other users of this PC have shared with you, and (when you're signed in online) collections friends shared with your online account; open one to look at it read-only.</li>
+                            <li><b>Admin</b> (app owner only): edit the users of this app.</li>
+                            <li><b>User guide</b> opens this guide. <b>Support</b> (under it) opens the Support page: an <b>FAQ</b> with common questions, <b>Patch Notes</b> (what changed in each version) and <b>Request a Mod</b>, where anyone signed in to an online account can ask for a change to Hoard, comment on and vote for other people's requests, and see whether Bob accepted or rejected them.</li>
+                            <li><b>Logout</b> signs you out.</li>
+                            <li>The <b>«</b> button shrinks the sidebar to a thin strip of icons (<b>»</b> opens it again), like the game pages. Hoard remembers your choice.</li>
+                            <li>The sidebar stays on screen while you scroll down the page, open or shrunk. If the window is too short to show all of it, scroll inside the sidebar to reach the last buttons.</li>
+                            <li>The page fits any window size: the collection tiles fill as many columns as there is room for.</li>
+                        </ul>` },
+                    { title: 'Account page', html: `
+                        <ul>
+                            <li><b>Profile on this PC</b>: change your display name and email, pick which collections show on your account, and choose which other profiles on this PC can see which of your collections (read-only). Click <b>Save profile</b>.</li>
+                            <li><b>Online account</b> (next to it, or below on a narrow window) ties your profile to an account on the internet, so the same collections can be on another PC and shared with friends on their own PCs.</li>
+                            <li>Not signed in online yet: <b>Create online account</b> (email and password, at least 6 characters) or <b>Sign in</b> if you already made one. Your collections on this computer stay exactly as they are.</li>
+                            <li><b>Automatic sync</b>: once signed in, you don't need to upload anything. A few seconds after you change a collection (on any page), Hoard uploads it and checks it arrived. When this home page opens, it also brings down changes you made on another PC. With no internet, changes wait and go up when it's back (Hoard tries every minute).</li>
+                            <li>To stop it, untick <b>Automatic sync</b> (it's on unless you turn it off). While it's off nothing goes up or comes down by itself, the label by your name says "Auto sync off", and <b>Sync now</b> syncs when you click it.</li>
+                            <li>The table lists each collection <b>on this PC</b> next to the <b>online copy</b>. <b>Sync now</b> syncs straight away. The line under Vehicles says how its pictures and receipts are doing.</li>
+                            <li>If a collection was changed on this PC <b>and</b> online (on another PC) since they last matched, Hoard doesn't overwrite either: the dot turns red and that row shows <b>Keep this PC's</b> and <b>Keep online</b>. Pick one.</li>
+                            <li>Hoard saves a backup file of both copies in <b>Documents\\Hoard Backups</b> before it replaces anything on this PC, before you keep one copy over the other, and once a day before uploading (on a phone, the newest 10 are kept inside Hoard instead, and <b>Save newest backup</b> on this page saves one as a file).</li>
+                            <li>When something went wrong, <b>Upload my collections</b> (replace the online copy with this PC's) and <b>Use the online copy on this PC</b> are still there.</li>
+                            <li><b>Sign out online</b> only disconnects; nothing on this PC or online is deleted. <b>← Back to collections</b> returns to the tiles.</li>
+                        </ul>` },
+                    { title: 'Hoard on an iPhone', html: `
+                        <ul>
+                            <li>Open Hoard's web address in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Open Hoard from its new icon and sign in with your online account: your collections come down to the phone.</li>
+                            <li>It's the same Hoard, laid out for a small screen: the bar at the bottom has <b>Home</b>, <b>Menu</b> (what the sidebar shows on a PC), <b>Search</b> (in a card game) and <b>Guide</b>.</li>
+                            <li>What you add on the phone goes to your online account by itself, and shows on your PC when its home page opens. Changes made on the PC show on the phone the same way.</li>
+                            <li>It opens without internet too; looking up new cards, sets and books needs a connection.</li>
+                            <li>Pictures and receipts in Vehicles sync too: take a picture of a receipt with your phone and it shows on your PC.</li>
+                        </ul>` },
+                    { title: 'Updates (desktop app)', html: `
+                        <ul>
+                            <li>A few seconds after it opens, the Windows app checks for a newer version of Hoard. If there is one, it asks you: <b>Update now</b> downloads it, then Hoard closes, updates itself and opens again. <b>Later</b> asks again next time.</li>
+                            <li>To check by hand, press <b>Alt</b> to show the menu, then <b>App &gt; Check for updates...</b></li>
+                            <li>Your saved collections are never touched by an update.</li>
+                            <li>The window's title bar shows which version you're running (for example "Hoard 1.9.12").</li>
+                            <li>New copies of Hoard (for a friend, or another PC) can be downloaded from <b>github.com/HumbleOyster/Hoard-releases</b>: the <b>Hoard-Setup</b> file installs it, the <b>zip</b> is a copy you unzip and run.</li>
+                        </ul>` },
+                    { title: 'Sharing with friends on other PCs', html: `
+                        <ul>
+                            <li>Your friend installs Hoard and makes their own online account (Create an account on the start screen, or Account, Create online account).</li>
+                            <li>On your <b>Account</b> page, under Online account, <b>Share with friends</b>: type the email they used, tick the collections they may see and click <b>Share</b>.</li>
+                            <li>Each person you share with gets a row: click a collection to tick or untick it, or <b>Stop sharing</b> to take everything back.</li>
+                            <li>They see your online copy, read-only, which Hoard keeps up to date on its own (they open it again to see your newest changes).</li>
+                            <li>On their PC, <b>Shared with me</b> lists what you shared under "Online, from friends on other PCs"; <b>Open</b> downloads it and shows it read-only, with your name in the banner. They can't change anything.</li>
+                        </ul>` },
+                    { title: 'Signing in and creating an account', html: `
+                        <ul>
+                            <li>The start screen shows <b>Sign In</b> (email or display name, and password). <b>Create an account</b> underneath opens the form for a new account.</li>
+                            <li><b>Create account</b> (display name, email, password of at least 6 characters) makes your profile on this PC <b>and</b> your online account in one go, signed in to both. If the internet is down, only the profile on this PC is made; finish the online part later from <b>Account</b>, Online account.</li>
+                            <li><b>Sign In</b> on a PC where you haven't used Hoard before (with your email) signs in to your online account, makes your profile on that PC and downloads your uploaded collections.</li>
+                            <li>Profiles made before 1.9.9 keep their old password on this PC; their online account is separate (see Account page).</li>
+                        </ul>` },
+                ],
+            });
+        }
+    </script>
+
+    <script>
+        const APP_STORAGE_KEY = 'collectorAppData';
+        let activeUser = null;
+
+        function loadAppData() {
+            try {
+                const saved = localStorage.getItem(APP_STORAGE_KEY);
+                return saved ? JSON.parse(saved) : { users: {}, currentUserId: null, appOwnerEmail: 'owner@collector.app' };
+            } catch {
+                return { users: {}, currentUserId: null, appOwnerEmail: 'owner@collector.app' };
+            }
+        }
+
+        function saveAppData(data) {
+            localStorage.setItem(APP_STORAGE_KEY, JSON.stringify(data));
+        }
+
+        function createUserId() {
+            return `user_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        }
+
+        // ---- Sign in / Create account (Bob's call): one account that is both a profile on this PC and
+        // an online account. New profiles keep a salted SHA-256 of the password (passwordHash), not the
+        // password; older profiles keep their old plaintext password until it's changed.
+        function showAuthCard(which) {
+            document.querySelectorAll('#authScreen form').forEach(f => f.reset());
+            document.getElementById('signInCard').classList.toggle('hidden', which !== 'signin');
+            document.getElementById('registerCard').classList.toggle('hidden', which !== 'register');
+            setAuthMessage('');
+        }
+
+        function setAuthMessage(text, kind = 'error') {
+            const box = document.getElementById('authMessage');
+            if (!text) { box.classList.add('hidden'); return; }
+            box.className = 'mb-3 rounded-lg px-4 py-3 text-sm ' + (kind === 'error'
+                ? 'bg-rose-900/60 border border-rose-700 text-rose-100'
+                : 'bg-slate-800 border border-slate-600 text-slate-200');
+            box.textContent = text;
+        }
+
+        async function hashPassword(password, salt) {
+            const bytes = new TextEncoder().encode(`${salt}:${password}`);
+            const digest = await crypto.subtle.digest('SHA-256', bytes);
+            return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        async function localPasswordRecord(password) {
+            const salt = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => b.toString(16).padStart(2, '0')).join('');
+            return { passwordSalt: salt, passwordHash: await hashPassword(password, salt) };
+        }
+
+        async function passwordMatches(user, password) {
+            if (user.passwordHash && user.passwordSalt) return (await hashPassword(password, user.passwordSalt)) === user.passwordHash;
+            return typeof user.password === 'string' && user.password === password;
+        }
+
+        function newLocalUser(displayName, email, passwordRecord) {
+            return {
+                displayName,
+                email,
+                ...passwordRecord,
+                availableCollections: ['card-vault', 'lego', 'blokees', 'book-worm', 'boom-sticks', 'storage', 'milwaukee', 'vehicles'],
+                collectionsAdded: ['milwaukee', 'vehicles'],
+                shareReadOnlyWith: [],
+                sharedCollections: {}
+            };
+        }
+
+        function setAuthBusy(busy) {
+            ['loginButton', 'registerButton'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = busy; });
+        }
+
+        async function registerUser(event) {
+            event.preventDefault();
+            const displayName = document.getElementById('registerDisplayName').value.trim();
+            const email = document.getElementById('registerEmail').value.trim().toLowerCase();
+            const password = document.getElementById('registerPassword').value;
+            if (Object.values(loadAppData().users).some(user => !user.cloudCopy && user.email === email)) {
+                setAuthMessage('An account with this email is already on this PC. Use Sign in instead.');
+                return;
+            }
+            setAuthBusy(true);
+            setAuthMessage('Creating your account…', 'info');
+            let session = null;
+            try {
+                session = await HoardCloud.signUp(email, password, displayName);
+            } catch (err) {
+                if (err.code !== 'offline') { setAuthMessage(err.message); setAuthBusy(false); return; }
+            }
+            const appData = loadAppData();
+            const userId = createUserId();
+            appData.users[userId] = newLocalUser(displayName, email, await localPasswordRecord(password));
+            if (session) appData.users[userId].cloud = { ...session, linkedAt: new Date().toISOString() };
+            appData.currentUserId = userId;
+            saveAppData(appData);
+            setAuthBusy(false);
+            setAuthMessage('');
+            initializeSession();
+            if (!session) {
+                setTimeout(() => alert('Your account is made on this PC, but the online service couldn\'t be reached, so the online part wasn\'t made yet. When you\'re back online, use Account (in the sidebar), Online account, to finish it.'), 50);
+            }
+        }
+
+        async function loginUser(event) {
+            event.preventDefault();
+            const identifier = document.getElementById('loginIdentifier').value.trim().toLowerCase();
+            const password = document.getElementById('loginPassword').value;
+            setAuthBusy(true);
+            setAuthMessage('');
+            try {
+                const appData = loadAppData();
+                const candidates = Object.entries(appData.users).filter(([, user]) => !user.cloudCopy &&
+                    ((user.email || '').toLowerCase() === identifier || (user.displayName || '').toLowerCase() === identifier));
+                let matching = null;
+                for (const entry of candidates) {
+                    if (await passwordMatches(entry[1], password)) { matching = entry; break; }
+                }
+
+                if (matching) {
+                    appData.currentUserId = matching[0];
+                    saveAppData(appData);
+                    // Reconnect the online account quietly if it was signed out and the password is the same.
+                    const user = matching[1];
+                    if (user.cloud?.email && !user.cloud.refreshToken) {
+                        HoardCloud.signIn(user.cloud.email, password)
+                            .then(session => { HoardCloud.saveLink(matching[0], session); updateCloudDot(); })
+                            .catch(() => {});
+                    }
+                    initializeSession();
+                    return;
+                }
+
+                // No profile on this PC matches: try the online account (e.g. a new PC).
+                if (!identifier.includes('@')) {
+                    setAuthMessage('Invalid display name/email or password.');
+                    return;
+                }
+                setAuthMessage('Checking your online account…', 'info');
+                let session;
+                try {
+                    session = await HoardCloud.signIn(identifier, password);
+                } catch (err) {
+                    setAuthMessage(err.code === 'auth' ? 'Invalid email or password.' : err.message);
+                    return;
+                }
+                const fresh = loadAppData();
+                const sameEmail = Object.entries(fresh.users).find(([, u]) => !u.cloudCopy && (u.email || '').toLowerCase() === identifier);
+                let userId;
+                if (sameEmail) {
+                    // A profile on this PC with this email but a different password: sign in to it and link it.
+                    userId = sameEmail[0];
+                } else {
+                    userId = createUserId();
+                    fresh.users[userId] = newLocalUser(session.displayName || identifier.split('@')[0], identifier, await localPasswordRecord(password));
+                }
+                fresh.users[userId].cloud = { ...(fresh.users[userId].cloud || {}), ...session, linkedAt: new Date().toISOString() };
+                fresh.currentUserId = userId;
+                saveAppData(fresh);
+
+                if (!sameEmail) {
+                    // New on this PC: bring down the account's name and collections.
+                    try {
+                        const online = await HoardCloud.listOnline(userId);
+                        const keys = Object.keys(online);
+                        const app2 = loadAppData();
+                        const u = app2.users[userId];
+                        u.collections = Object.fromEntries(keys.map(k => [k, online[k].data]));
+                        if (keys.length) u.cloud = { ...u.cloud, lastDownload: new Date().toISOString() };
+                        saveAppData(app2);
+                        HoardCloud.markSynced(userId, online);
+                    } catch (err) {
+                        console.warn('Could not download collections after sign-in:', err);
+                    }
+                }
+                setAuthMessage('');
+                initializeSession();
+                HoardCloud.scheduleSync(1500);
+            } finally {
+                setAuthBusy(false);
+            }
+        }
+
+        // ---- Sidebar (Bob's call, 1.9.14): account info and buttons, collapsible like the game pages ----
+        // The collapsed choice is saved on the signed-in user as homeSidebarCollapsed.
+        let homeView = 'home';
+
+        function sidebarCollapsed() {
+            // On a phone the sidebar is the slide-in menu (phone.js), which is never drawn shrunk.
+            return !HoardPhone.on() && !!(activeUser && loadAppData().users[activeUser.id]?.homeSidebarCollapsed);
+        }
+        window.addEventListener('hoard:phone', () => renderSidebar());
+
+        function toggleSidebar() {
+            if (!activeUser) return;
+            const appData = loadAppData();
+            const user = appData.users[activeUser.id];
+            if (!user) return;
+            user.homeSidebarCollapsed = !user.homeSidebarCollapsed;
+            saveAppData(appData);
+            renderSidebar();
+        }
+
+        function showHomeView(view) {
+            homeView = view === 'account' ? 'account' : 'home';
+            document.getElementById('view-home').classList.toggle('hidden', homeView !== 'home');
+            document.getElementById('view-account').classList.toggle('hidden', homeView !== 'account');
+            window.scrollTo(0, 0);
+            renderSidebar();
+        }
+
+        function renderSidebar() {
+            const side = document.getElementById('homeSidebar');
+            side.classList.toggle('hidden', !activeUser);
+            if (!activeUser) { side.innerHTML = ''; return; }
+            const appData = loadAppData();
+            const isOwner = activeUser.email === appData.appOwnerEmail;
+            const link = HoardCloud.getLink(activeUser.id);
+            const online = !!link?.refreshToken;
+            const collapsed = sidebarCollapsed();
+            const scrolled = side.querySelector('[data-sidebar-scroll]')?.scrollTop || 0;
+            // Stays on screen while the page scrolls; if the window is too short for it, its buttons scroll and « / » stays on top.
+            side.className = `${collapsed ? 'w-14 py-3' : 'w-64 py-5'} sticky top-0 self-start h-screen flex flex-col shrink-0 border-r border-slate-700/50 bg-slate-900/60 backdrop-blur-sm`;
+            const initial = escapeHtml((activeUser.displayName || '?').trim().charAt(0).toUpperCase() || '?');
+            const dot = '<span data-cloud-dot class="inline-block w-2 h-2 rounded-full bg-slate-400"></span>';
+            const navBtn = (onclick, icon, label, active, extra = '') => `<button onclick="${onclick}" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-left ${active ? 'bg-purple-600/20 border border-purple-500/40 text-white' : 'text-slate-300 hover:text-white hover:bg-slate-800/60'} ${extra}"><span class="w-5 text-center">${icon}</span><span class="font-medium">${label}</span></button>`;
+            const iconBtn = (onclick, icon, title) => `<button onclick="${onclick}" title="${title}" aria-label="${title}" class="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-700">${icon}</button>`;
+            if (collapsed) {
+                side.innerHTML = `<div class="shrink-0 flex justify-center pb-3">${iconBtn('toggleSidebar()', '»', 'Open the sidebar')}</div>
+                <div data-sidebar-scroll class="flex-1 min-h-0 overflow-y-auto flex flex-col items-center gap-3 pb-2 [&>*]:shrink-0" style="scrollbar-width: none">
+                    <button onclick="openAccount()" title="Account: ${escapeHtml(activeUser.displayName)}" class="relative w-9 h-9 rounded-full bg-gradient-to-br from-purple-600 to-cyan-600 font-bold">${initial}<span class="absolute -bottom-0.5 -right-0.5">${dot}</span></button>
+                    ${iconBtn("showHomeView('home')", '🏠', 'Collections')}
+                    ${iconBtn('openSharedWithMe()', '🤝', 'Shared with me')}
+                    ${isOwner ? iconBtn('openAdmin()', '🛠', 'Admin') : ''}
+                    ${iconBtn('openGuide()', '<b>?</b>', 'User guide')}
+                    ${iconBtn('HoardGuide.openSupport()', '✉', 'Support')}
+                    ${iconBtn('logoutUser()', '⎋', 'Logout')}
+                </div>`;
+            } else {
+                side.innerHTML = `<div data-shrink class="shrink-0 flex justify-end px-5 pb-2">${iconBtn('toggleSidebar()', '«', 'Shrink the sidebar')}</div>
+                <div data-sidebar-scroll class="flex-1 min-h-0 overflow-y-auto px-5" style="scrollbar-width: thin">
+                    <button onclick="openAccount()" class="w-full flex items-center gap-3 p-3 mb-6 rounded-xl border border-slate-700 bg-slate-800/50 hover:border-purple-500/50 text-left">
+                        <span class="w-10 h-10 shrink-0 rounded-full bg-gradient-to-br from-purple-600 to-cyan-600 flex items-center justify-center font-bold text-lg">${initial}</span>
+                        <span class="min-w-0">
+                            <span class="block font-semibold text-white truncate">${escapeHtml(activeUser.displayName || '')}</span>
+                            <span class="block text-xs text-slate-400 truncate">${escapeHtml(activeUser.email || '')}</span>
+                            <span class="flex items-center gap-1.5 text-xs text-slate-400 mt-0.5">${dot}<span data-cloud-label>${online ? 'Online account linked' : 'Not signed in online'}</span></span>
+                        </span>
+                    </button>
+                    <nav class="space-y-2">
+                        ${navBtn("showHomeView('home')", '🏠', 'Collections', homeView === 'home')}
+                        ${navBtn('openAccount()', '👤', 'Account', homeView === 'account')}
+                        ${navBtn('openSharedWithMe()', '🤝', 'Shared with me', false)}
+                        ${isOwner ? navBtn('openAdmin()', '🛠', 'Admin', false) : ''}
+                    </nav>
+                    ${HoardGuide.buttonHtml()}
+                    <button onclick="logoutUser()" class="mt-6 w-full flex items-center gap-3 px-4 py-3 rounded-lg text-rose-300 hover:text-white hover:bg-rose-800/50"><span class="w-5 text-center">⎋</span><span class="font-medium">Logout</span></button>
+                </div>`;
+            }
+            side.querySelector('[data-sidebar-scroll]').scrollTop = scrolled;
+            updateCloudDot();
+        }
+
+        function logoutUser() {
+            const appData = loadAppData();
+            appData.currentUserId = null;
+            saveAppData(appData);
+            activeUser = null;
+            showAuthCard('signin');
+            initializeSession();
+        }
+
+        function initializeSession() {
+            const appData = loadAppData();
+            activeUser = appData.currentUserId ? { id: appData.currentUserId, ...appData.users[appData.currentUserId] } : null;
+            document.getElementById('authScreen').classList.toggle('hidden', !!activeUser);
+            if (!activeUser) showHomeView('home');
+            renderSidebar();
+            updateCollectionAccess();
+            renderOverview();
+            cloudState.online = null;
+            updateCloudDot();
+            // Quietly check the online copy so the dot on the Online account button is right.
+            if (activeUser && HoardCloud.getLink(activeUser.id)?.refreshToken) {
+                const checkedFor = activeUser.id;
+                HoardCloud.listOnline(checkedFor)
+                    .then(online => { if (activeUser?.id === checkedFor) { cloudState.online = online; updateCloudDot(); } })
+                    .catch(() => {});
+            }
+        }
+
+        // ---- All Collections overview ----
+        let overviewItems = [];
+
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        }
+
+        function formatMoney(n) {
+            return n.toLocaleString(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+        }
+
+        function renderOverview() {
+            const section = document.getElementById('overview');
+            section.classList.toggle('hidden', !activeUser);
+            if (!activeUser) return;
+
+            const enabled = CollectorStore.getEnabledCollections(activeUser.id);
+            renderCollectionToggles(enabled);
+            overviewItems = CollectorStore.getAllItems(activeUser.id, enabled);
+            const totals = CollectorStore.summarize(overviewItems);
+
+            document.getElementById('overviewSummary').textContent =
+                `${totals.qty.toLocaleString()} items across ${enabled.length} collections` +
+                (totals.value ? ` · about ${formatMoney(totals.value)} in tracked value` : '');
+
+            if (!enabled.length) {
+                document.getElementById('overviewSummary').textContent = 'All collections are turned off. Turn one on above to get started.';
+            }
+
+            document.getElementById('overviewTotals').innerHTML = enabled.map(key => {
+                const c = totals.byCollection[key];
+                return `
+                    <a href="${encodeURI(c.href)}" class="rounded-2xl bg-slate-800/70 border border-slate-700 hover:border-purple-500/60 p-4 transition-colors">
+                        <div class="text-sm text-slate-400">${c.icon} ${escapeHtml(c.label)}</div>
+                        <div class="text-2xl font-black mt-1">${c.qty.toLocaleString()}</div>
+                        <div class="text-xs text-slate-500 mt-1">${c.entries.toLocaleString()} ${c.entries === 1 ? 'entry' : 'entries'}${c.value ? ` · ${formatMoney(c.value)}` : ''}</div>
+                    </a>`;
+            }).join('');
+
+            renderOverviewResults();
+        }
+
+        function renderCollectionToggles(enabled) {
+            document.getElementById('collectionToggles').innerHTML = Object.entries(CollectorStore.COLLECTIONS).map(([key, c]) => {
+                const on = enabled.includes(key);
+                return `<button type="button" role="switch" aria-checked="${on}" onclick="toggleCollection('${key}', ${!on})"
+                    title="${on ? 'Turn off' : 'Turn on'} ${escapeHtml(c.label)}"
+                    class="px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${on
+                        ? 'bg-purple-600/30 border-purple-500/60 text-white'
+                        : 'bg-slate-800/60 border-slate-700 text-slate-500 line-through'}">${c.icon} ${escapeHtml(c.label)}</button>`;
+            }).join('');
+        }
+
+        // Hiding a collection keeps its saved data; turning it back on brings everything back.
+        function toggleCollection(key, enabled) {
+            if (!activeUser) return;
+            CollectorStore.setCollectionEnabled(key, enabled, activeUser.id);
+            initializeSession();
+        }
+
+        function renderOverviewResults() {
+            const container = document.getElementById('overviewResults');
+            const query = document.getElementById('overviewSearch').value.trim();
+            if (!query) {
+                container.innerHTML = '';
+                return;
+            }
+            const matches = CollectorStore.search(overviewItems, query);
+            if (!matches.length) {
+                container.innerHTML = `<p class="text-slate-400">Nothing in your collections matches "${escapeHtml(query)}".</p>`;
+                return;
+            }
+            const shown = matches.slice(0, 100);
+            container.innerHTML = `
+                <p class="text-sm text-slate-400 mb-3">${matches.length} match${matches.length === 1 ? '' : 'es'}${matches.length > shown.length ? ', showing the first 100' : ''}</p>
+                <div class="divide-y divide-slate-800 rounded-2xl border border-slate-700 overflow-hidden">
+                    ${shown.map(i => `
+                        <a href="${encodeURI(i.href)}" class="flex items-center gap-4 px-4 py-3 bg-slate-800/40 hover:bg-slate-800">
+                            <span class="shrink-0 w-28 text-xs font-semibold text-purple-300">${i.icon} ${escapeHtml(i.collectionLabel)}</span>
+                            <span class="flex-1 min-w-0">
+                                <span class="block font-semibold truncate">${escapeHtml(i.name)}</span>
+                                <span class="block text-xs text-slate-400 truncate">${escapeHtml(i.detail)}</span>
+                            </span>
+                            <span class="shrink-0 text-sm text-slate-300">×${i.qty}</span>
+                            <span class="shrink-0 w-20 text-right text-sm text-slate-400">${i.value != null ? formatMoney(i.value) : ''}</span>
+                        </a>`).join('')}
+                </div>`;
+        }
+
+        // Refresh totals when coming back from a collection page or when another tab saves.
+        window.addEventListener('pageshow', () => activeUser && renderOverview());
+        window.addEventListener('storage', () => activeUser && renderOverview());
+
+        function updateCollectionAccess() {
+            const cards = document.querySelectorAll('[data-collection-key]');
+            cards.forEach(card => {
+                const key = card.dataset.collectionKey;
+                const enabled = !!activeUser && CollectorStore.isCollectionEnabled(key, activeUser.id);
+                card.classList.toggle('hidden', !enabled);
+            });
+        }
+
+        function renderSharePermissionsEditor() {
+            if (!activeUser) return;
+            const appData = loadAppData();
+            const container = document.getElementById('sharePermissionsEditor');
+            const allCollectionLabels = {
+                'card-vault': 'Card Vault',
+                'lego': 'LEGO',
+                'blokees': 'Blokees',
+                'book-worm': 'Book Worm',
+                'boom-sticks': 'Boom Sticks',
+                'storage': 'Storage',
+                'milwaukee': 'Milwaukee',
+                'vehicles': 'Vehicles'
+            };
+            const collectionLabels = Object.fromEntries(
+                (activeUser.availableCollections || []).map(key => [key, allCollectionLabels[key]]).filter(([, label]) => !!label)
+            );
+
+            const otherUsers = Object.entries(appData.users).filter(([id, user]) => id !== activeUser.id && !user.cloudCopy);
+
+            if (Object.keys(collectionLabels).length === 0) {
+                container.innerHTML = '<p class="text-sm text-slate-500">Enable at least one collection on your account to configure sharing.</p>';
+                return;
+            }
+            if (otherUsers.length === 0) {
+                container.innerHTML = '<p class="text-sm text-slate-500">No other users yet. Create additional users to configure sharing.</p>';
+                return;
+            }
+
+            const sharedCollections = activeUser.sharedCollections || {};
+            container.innerHTML = otherUsers.map(([userId, user]) => {
+                const selectedCollections = sharedCollections[userId] || [];
+                return `
+                    <div class="rounded-lg border border-slate-700 bg-slate-800/60 p-3">
+                        <div class="mb-2">
+                            <p class="text-sm font-semibold text-white">${user.displayName}</p>
+                            <p class="text-xs text-slate-400">${user.email}</p>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            ${Object.entries(collectionLabels).map(([collectionKey, label]) => `
+                                <label class="text-sm text-slate-200">
+                                    <input type="checkbox" class="mr-1" data-share-user-id="${userId}" data-share-collection="${collectionKey}" ${selectedCollections.includes(collectionKey) ? 'checked' : ''}>
+                                    ${label}
+                                </label>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ---- Account page (Bob's call, 1.9.14): Settings and Online account combined ----
+        function openAccount(focus) {
+            if (!activeUser) return;
+            fillProfileForm();
+            document.getElementById('settingsMessage').classList.add('hidden');
+            cloudState.confirm = null;
+            setCloudMessage('');
+            showHomeView('account');
+            renderCloud();
+            if (HoardCloud.getLink(activeUser.id)?.refreshToken) refreshCloud();
+            if (focus === 'online') document.getElementById('onlineAccountCard').scrollIntoView({ block: 'start' });
+        }
+
+        function openSettings() { openAccount(); }
+
+        function fillProfileForm() {
+            if (!activeUser) return;
+            document.getElementById('settingsDisplayName').value = activeUser.displayName;
+            document.getElementById('settingsEmail').value = activeUser.email;
+            const enabled = CollectorStore.getEnabledCollections(activeUser.id);
+            document.getElementById('settingCollectionCard').checked = enabled.includes('card-vault');
+            document.getElementById('settingCollectionLego').checked = enabled.includes('lego');
+            document.getElementById('settingCollectionBlokees').checked = enabled.includes('blokees');
+            document.getElementById('settingCollectionBookWorm').checked = enabled.includes('book-worm');
+            document.getElementById('settingCollectionBoomSticks').checked = enabled.includes('boom-sticks');
+            document.getElementById('settingCollectionStorage').checked = enabled.includes('storage');
+            document.getElementById('settingCollectionMilwaukee').checked = enabled.includes('milwaukee');
+            document.getElementById('settingCollectionVehicles').checked = enabled.includes('vehicles');
+            renderSharePermissionsEditor();
+        }
+
+        function closeSettings() { showHomeView('home'); }
+
+        function saveSettings(event) {
+            event.preventDefault();
+            if (!activeUser) return;
+            const appData = loadAppData();
+            const user = appData.users[activeUser.id];
+            if (!user) return;
+
+            user.displayName = document.getElementById('settingsDisplayName').value.trim();
+            user.email = document.getElementById('settingsEmail').value.trim().toLowerCase();
+            user.availableCollections = [
+                document.getElementById('settingCollectionCard').checked ? 'card-vault' : null,
+                document.getElementById('settingCollectionLego').checked ? 'lego' : null,
+                document.getElementById('settingCollectionBlokees').checked ? 'blokees' : null,
+                document.getElementById('settingCollectionBookWorm').checked ? 'book-worm' : null,
+                document.getElementById('settingCollectionBoomSticks').checked ? 'boom-sticks' : null,
+                document.getElementById('settingCollectionStorage').checked ? 'storage' : null,
+                document.getElementById('settingCollectionMilwaukee').checked ? 'milwaukee' : null,
+                document.getElementById('settingCollectionVehicles').checked ? 'vehicles' : null
+            ].filter(Boolean);
+
+            const selectedPermissions = {};
+            document.querySelectorAll('#sharePermissionsEditor input[type="checkbox"]').forEach(checkbox => {
+                if (!checkbox.checked) return;
+                const userId = checkbox.dataset.shareUserId;
+                const collectionKey = checkbox.dataset.shareCollection;
+                if (!selectedPermissions[userId]) {
+                    selectedPermissions[userId] = [];
+                }
+                selectedPermissions[userId].push(collectionKey);
+            });
+
+            user.sharedCollections = selectedPermissions;
+            user.shareReadOnlyWith = Object.keys(selectedPermissions)
+                .map(userId => appData.users[userId]?.email)
+                .filter(Boolean);
+
+            appData.users[activeUser.id] = user;
+            saveAppData(appData);
+            initializeSession();
+            const msg = document.getElementById('settingsMessage');
+            msg.textContent = 'Profile saved.';
+            msg.classList.remove('hidden');
+        }
+
+        function openAdmin() {
+            const appData = loadAppData();
+            if (!activeUser || activeUser.email !== appData.appOwnerEmail) return;
+            const rows = Object.entries(appData.users).filter(([, user]) => !user.cloudCopy).map(([id, user]) => `
+                <div class="grid grid-cols-12 gap-2 mb-2 text-sm items-center bg-slate-800 rounded p-2">
+                    <input class="col-span-3 bg-slate-700 rounded px-2 py-1" value="${user.displayName}" onchange="adminUpdateUser('${id}', 'displayName', this.value)">
+                    <input class="col-span-4 bg-slate-700 rounded px-2 py-1" value="${user.email}" onchange="adminUpdateUser('${id}', 'email', this.value)">
+                    <input class="col-span-2 bg-slate-700 rounded px-2 py-1" value="${escapeHtml(user.password || '')}" placeholder="${user.passwordHash ? '(hidden)' : ''}" onchange="adminUpdateUser('${id}', 'password', this.value)">
+                    <input class="col-span-3 bg-slate-700 rounded px-2 py-1" value="${(user.shareReadOnlyWith || []).join(', ')}" onchange="adminUpdateUser('${id}', 'shareReadOnlyWith', this.value)">
+                </div>
+            `).join('');
+            document.getElementById('adminUsersTable').innerHTML = `
+                <div class="grid grid-cols-12 gap-2 mb-2 text-xs uppercase text-slate-400">
+                    <div class="col-span-3">Display Name</div><div class="col-span-4">Email</div><div class="col-span-2">Password</div><div class="col-span-3">Read-only share list</div>
+                </div>${rows}
+            `;
+            document.getElementById('adminModal').classList.remove('hidden');
+        }
+
+        function closeAdmin() {
+            document.getElementById('adminModal').classList.add('hidden');
+        }
+
+        function adminUpdateUser(userId, field, value) {
+            const appData = loadAppData();
+            const user = appData.users[userId];
+            if (!user) return;
+            if (field === 'shareReadOnlyWith') {
+                user[field] = value.split(',').map(item => item.trim().toLowerCase()).filter(Boolean);
+            } else if (field === 'password') {
+                user.password = value;
+                delete user.passwordHash;
+                delete user.passwordSalt;
+            } else if (field === 'email') {
+                user[field] = value.trim().toLowerCase();
+            } else {
+                user[field] = value;
+            }
+            appData.users[userId] = user;
+            saveAppData(appData);
+            initializeSession();
+        }
+
+        function openSharedWithMe() {
+            if (!activeUser) return;
+            const appData = loadAppData();
+            const content = document.getElementById('sharedWithMeContent');
+            const sharedEntries = Object.entries(appData.users)
+                .filter(([ownerId, owner]) => ownerId !== activeUser.id && !owner.cloudCopy && (owner.sharedCollections?.[activeUser.id] || []).length > 0)
+                .map(([ownerId, owner]) => ({ ownerId, owner, collections: owner.sharedCollections[activeUser.id] }));
+
+            if (sharedEntries.length === 0) {
+                content.innerHTML = '<p class="text-slate-400">No collections on this PC have been shared with you.</p>';
+            } else {
+                content.innerHTML = '<h4 class="text-sm uppercase text-slate-400">On this PC</h4>' + sharedEntries.map(({ ownerId, owner, collections }) => `
+                    <div class="rounded-xl border border-slate-700 bg-slate-800/60 p-4">
+                        <h4 class="font-semibold text-white">${owner.displayName}</h4>
+                        <p class="text-xs text-slate-400 mb-3">${owner.email}</p>
+                        <div class="flex flex-wrap gap-2">
+                            ${collections.map(collection => {
+                                if (collection === 'card-vault') {
+                                    return `<a href=\"card-collector-app (1).html?sharedFrom=${ownerId}\" class=\"px-3 py-2 rounded-lg text-sm font-semibold bg-cyan-700 hover:bg-cyan-600\">Open Card Vault (read-only)</a>`;
+                                }
+                                if (collection === 'book-worm') {
+                                    return `<a href=\"book-worm-collection.html?sharedFrom=${ownerId}\" class=\"px-3 py-2 rounded-lg text-sm font-semibold bg-indigo-700 hover:bg-indigo-600\">Open Book Worm (read-only)</a>`;
+                                }
+                                if (collection === 'boom-sticks') {
+                                    return `<a href="boom-sticks-collection.html?sharedFrom=${ownerId}" class="px-3 py-2 rounded-lg text-sm font-semibold bg-rose-700 hover:bg-rose-600">Open Boom Sticks (read-only)</a>`;
+                                }
+                                if (collection === 'milwaukee') {
+                                    return `<a href="milwaukee-collection.html?sharedFrom=${ownerId}" class="px-3 py-2 rounded-lg text-sm font-semibold bg-red-700 hover:bg-red-600">Open Milwaukee (read-only)</a>`;
+                                }
+                                if (collection === 'vehicles') {
+                                    return `<a href="vehicles-collection.html?sharedFrom=${ownerId}" class="px-3 py-2 rounded-lg text-sm font-semibold bg-sky-700 hover:bg-sky-600">Open Vehicles (read-only)</a>`;
+                                }
+                                if (collection === 'storage') {
+                                    return `<a href="storage-collection.html?sharedFrom=${ownerId}" class="px-3 py-2 rounded-lg text-sm font-semibold bg-cyan-700 hover:bg-cyan-600">Open Storage (read-only)</a>`;
+                                }
+                                return `<span class=\"px-3 py-2 rounded-lg text-sm bg-slate-700 text-slate-300\">${collection} shared</span>`;
+                            }).join('')}
+                        </div>
+                    </div>
+                `).join('');
+            }
+
+            content.insertAdjacentHTML('beforeend', '<div id="sharedOnline" class="pt-2"></div>');
+            renderSharedOnline();
+            document.getElementById('sharedWithMeModal').classList.remove('hidden');
+        }
+
+        // Collections friends shared with this user's online account (phase 2).
+        async function renderSharedOnline() {
+            const box = document.getElementById('sharedOnline');
+            if (!box || !activeUser) return;
+            const head = '<h4 class="text-sm uppercase text-slate-400 mb-2">Online, from friends on other PCs</h4>';
+            if (!HoardCloud.getLink(activeUser.id)?.refreshToken) {
+                box.innerHTML = head + '<p class="text-sm text-slate-400">Sign in to your <button class="underline text-sky-300" onclick="closeSharedWithMe(); openCloud()">Online account</button> to see collections friends share with you.</p>';
+                return;
+            }
+            box.innerHTML = head + '<p class="text-sm text-slate-400">Checking…</p>';
+            try {
+                const list = await HoardCloud.listSharedWithMe(activeUser.id);
+                box.innerHTML = head + (list.length ? list.map(o => `
+                    <div class="rounded-xl border border-sky-800 bg-slate-800/60 p-4 mb-3">
+                        <h4 class="font-semibold text-white">${escapeHtml(o.name)}</h4>
+                        <p class="text-xs text-slate-400 mb-3">${escapeHtml(o.email)}</p>
+                        <div class="flex flex-wrap gap-2">${o.keys.map(k => {
+                            const c = CollectorStore.COLLECTIONS[k.key];
+                            return `<button onclick="openSharedOnline('${escapeHtml(o.ownerId)}', '${escapeHtml(k.key)}', this)" data-owner-name="${escapeHtml(o.name)}"
+                                class="px-3 py-2 rounded-lg text-sm font-semibold bg-sky-700 hover:bg-sky-600 text-left">${escapeHtml(c?.icon || '')} Open ${escapeHtml(c?.label || k.key)} (read-only)
+                                <span class="block text-xs font-normal text-sky-100/70">${k.updatedAt ? 'uploaded ' + escapeHtml(new Date(k.updatedAt).toLocaleString()) : 'not uploaded yet'}</span></button>`;
+                        }).join('')}</div>
+                    </div>`).join('')
+                    : '<p class="text-sm text-slate-400">Nobody has shared a collection with your online account yet.</p>');
+            } catch (err) {
+                box.innerHTML = head + `<p class="text-sm text-rose-300">${escapeHtml(err.message)}</p>`;
+            }
+        }
+
+        async function openSharedOnline(ownerId, key, btn) {
+            const name = btn.dataset.ownerName || 'Your friend';
+            btn.disabled = true;
+            btn.classList.add('opacity-50');
+            try {
+                const id = await HoardCloud.openShared(activeUser.id, ownerId, name, key);
+                window.location.href = `${CollectorStore.COLLECTIONS[key].href}?sharedFrom=${encodeURIComponent(id)}`;
+            } catch (err) {
+                btn.disabled = false;
+                btn.classList.remove('opacity-50');
+                btn.insertAdjacentHTML('afterend', `<p class="w-full text-sm text-rose-300">${escapeHtml(err.message)}</p>`);
+            }
+        }
+
+        // ---- Online account (hoard-cloud.js), phase 1: sign in, upload, download, with backups ----
+        let cloudState = { online: null, loading: false, confirm: null, busy: false, shares: null, shareKeys: [] };
+
+        function cloudLocalCollections() {
+            const user = loadAppData().users[activeUser?.id];
+            return (user && user.collections && typeof user.collections === 'object') ? user.collections : {};
+        }
+
+        function setCloudMessage(text, kind = 'info') {
+            const box = document.getElementById('cloudMessage');
+            if (!text) { box.classList.add('hidden'); return; }
+            box.className = 'mb-4 rounded-lg px-4 py-3 text-sm ' + (kind === 'error'
+                ? 'bg-rose-900/60 border border-rose-700 text-rose-100'
+                : kind === 'ok' ? 'bg-emerald-900/60 border border-emerald-700 text-emerald-100'
+                : 'bg-slate-800 border border-slate-600 text-slate-200');
+            box.textContent = text;
+        }
+
+        // Green = synced, amber = changes waiting to go up (or not checked yet), red = needs you
+        // (changed on both sides, or the online sign-in ran out), grey = no online account.
+        function cloudSyncSummary() {
+            const link = HoardCloud.getLink(activeUser.id);
+            if (!link || !link.refreshToken) return { cls: 'bg-slate-400', label: 'Not signed in online', title: 'Not signed in to an online account' };
+            const st = HoardCloud.syncStatus(activeUser.id) || {};
+            const pending = HoardCloud.pendingKeys(activeUser.id);
+            const when = st.lastSync ? new Date(st.lastSync).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+            if (st.state === 'conflict' && (st.conflicts || []).length) return { cls: 'bg-rose-500', label: 'Sync needs you', title: `Changed on this PC and online: ${st.conflicts.map(HoardCloud.label).join(', ')}. Open Account to pick which to keep.` };
+            if (!HoardCloud.autoSyncOn(activeUser.id)) return pending.length || st.state === 'conflict'
+                ? { cls: 'bg-amber-400', label: 'Auto sync off', title: `Automatic sync is off. ${pending.length ? `Not uploaded yet: ${pending.map(HoardCloud.label).join(', ')}. ` : ''}Use Sync now on the Account page.` }
+                : { cls: 'bg-emerald-400', label: 'Auto sync off', title: 'Automatic sync is off; the online copy matched at the last sync. Use Sync now on the Account page after changes.' };
+            if (st.state === 'expired') return { cls: 'bg-rose-500', label: 'Sign in online again', title: st.message || 'Your online sign-in ran out.' };
+            if (st.state === 'offline' || st.state === 'error') return { cls: 'bg-amber-400', label: pending.length ? 'Waiting to sync' : 'Online copy not checked', title: `${st.message || ''} Hoard tries again every minute.`.trim() };
+            if (pending.length) return { cls: 'bg-amber-400', label: 'Syncing…', title: `Changes waiting to upload: ${pending.map(HoardCloud.label).join(', ')}` };
+            if (st.state === 'ok') return { cls: 'bg-emerald-400', label: `Synced${when ? ` ${when}` : ''}`, title: `Your collections are synced online${when ? ` (last checked ${when})` : ''}.` };
+            return { cls: 'bg-amber-400', label: 'Syncing…', title: 'Checking the online copy' };
+        }
+
+        function updateCloudDot() {
+            const dot = document.getElementById('cloudDot');
+            if (!dot || !activeUser) return;
+            const dots = document.querySelectorAll('[data-cloud-dot]');
+            const { cls, label, title } = cloudSyncSummary();
+            dot.className = `inline-block w-2.5 h-2.5 rounded-full ${cls} mr-2 align-middle`;
+            dot.parentElement.title = title;
+            dots.forEach(d => { d.className = `inline-block w-2 h-2 rounded-full ${cls}`; d.title = title; });
+            document.querySelectorAll('[data-cloud-label]').forEach(l => { l.textContent = label; });
+        }
+
+        // Automatic sync (hoard-cloud.js) finished a pass: show what it did.
+        window.addEventListener('hoard:synced', event => {
+            if (!activeUser || event.detail?.userId !== activeUser.id) return;
+            if ((event.detail.downloaded || []).length) {
+                activeUser = { id: activeUser.id, ...loadAppData().users[activeUser.id] };
+                renderOverview();
+            }
+            updateCloudDot();
+            if (homeView === 'account' && !cloudState.busy && !cloudState.confirm) refreshCloud(true);
+        });
+
+        function cloudSyncNow() {
+            cloudRun(async () => {
+                const st = await HoardCloud.syncNow(activeUser.id, { downloads: true });
+                if (st && ['offline', 'error', 'expired'].includes(st.state)) throw new Error(st.message);
+                cloudState.online = await HoardCloud.listOnline(activeUser.id);
+                cloudState.shares = await HoardCloud.listMyShares(activeUser.id);
+                const done = [...(st?.uploaded || []).map(k => `uploaded ${HoardCloud.label(k)}`), ...(st?.downloaded || []).map(k => `brought down ${HoardCloud.label(k)}`)];
+                setCloudMessage(done.length ? `Synced: ${done.join(', ')}.` : (st?.conflicts || []).length ? '' : 'Everything is already synced.', 'ok');
+                activeUser = { id: activeUser.id, ...loadAppData().users[activeUser.id] };
+                renderOverview();
+            });
+        }
+
+        function cloudSetAutoSync(on) {
+            HoardCloud.setAutoSync(activeUser.id, on);
+            setCloudMessage(on ? 'Automatic sync is on.' : 'Automatic sync is off. Click Sync now when you want your changes online.', 'ok');
+            renderCloud();
+        }
+
+        function cloudResolve(key, keep) {
+            cloudRun(async () => {
+                await HoardCloud.resolveConflict(activeUser.id, key, keep);
+                cloudState.online = await HoardCloud.listOnline(activeUser.id);
+                setCloudMessage(keep === 'online'
+                    ? `This PC now has the online copy of ${HoardCloud.label(key)}. A backup of both copies was saved first.`
+                    : `Uploaded this PC's ${HoardCloud.label(key)}. A backup of both copies was saved first.`, 'ok');
+                activeUser = { id: activeUser.id, ...loadAppData().users[activeUser.id] };
+                renderOverview();
+            });
+        }
+
+        function openCloud() { openAccount('online'); }
+
+        function closeCloud() { showHomeView('home'); }
+
+        async function refreshCloud(quiet) {
+            if (!quiet) { cloudState.loading = true; renderCloud(); }
+            try {
+                cloudState.online = await HoardCloud.listOnline(activeUser.id);
+                cloudState.shares = await HoardCloud.listMyShares(activeUser.id);
+                if (!quiet) setCloudMessage('');
+            } catch (err) {
+                cloudState.online = null;
+                setCloudMessage(err.message, 'error');
+            }
+            cloudState.loading = false;
+            renderCloud();
+        }
+
+        function renderCloud() {
+            const box = document.getElementById('cloudContent');
+            if (!activeUser) { box.innerHTML = ''; return; }
+            const link = HoardCloud.getLink(activeUser.id);
+            const disabled = cloudState.busy ? 'disabled' : '';
+            const field = 'w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600';
+            if (!link || !link.refreshToken) {
+                box.innerHTML = `
+                    <p class="text-sm text-slate-300 mb-4">An online account keeps a copy of your collections on the internet, so they can be on another PC and shared with friends. Your collections on this computer stay as they are.</p>
+                    <div class="grid md:grid-cols-2 gap-4">
+                        <form onsubmit="cloudSignUp(event)" class="bg-slate-800/50 border border-slate-700 rounded-xl p-4 space-y-3">
+                            <h4 class="font-bold">Create online account</h4>
+                            <input id="cloudUpName" required placeholder="Display name" value="${escapeHtml(activeUser.displayName || '')}" class="${field}">
+                            <input id="cloudUpEmail" required type="email" placeholder="Email" value="${escapeHtml(link?.email || activeUser.email || '')}" class="${field}">
+                            <input id="cloudUpPassword" required type="password" minlength="6" placeholder="New password (min 6)" class="${field}">
+                            <button ${disabled} class="w-full py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 font-semibold disabled:opacity-50">Create online account</button>
+                        </form>
+                        <form onsubmit="cloudSignIn(event)" class="bg-slate-800/50 border border-slate-700 rounded-xl p-4 space-y-3">
+                            <h4 class="font-bold">Sign in</h4>
+                            <p class="text-xs text-slate-400">Already made an online account (on this or another PC)?</p>
+                            <input id="cloudInEmail" required type="email" placeholder="Email" value="${escapeHtml(link?.email || activeUser.email || '')}" class="${field}">
+                            <input id="cloudInPassword" required type="password" placeholder="Password" class="${field}">
+                            <button ${disabled} class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-semibold disabled:opacity-50">Sign in</button>
+                        </form>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-4">The online password is separate from your profile password on this computer. It is kept (scrambled) by the online service, not by Hoard.</p>`;
+                updateCloudDot();
+                return;
+            }
+
+            const local = cloudLocalCollections();
+            const online = cloudState.online;
+            const keys = HoardCloud.COLLECTION_KEYS.filter(k => local[k] !== undefined || online?.[k]);
+            const when = iso => iso ? new Date(iso).toLocaleString() : '';
+            const st = HoardCloud.syncStatus(activeUser.id) || {};
+            const conflicts = st.state === 'conflict' ? (st.conflicts || []) : [];
+            const pending = HoardCloud.pendingKeys(activeUser.id);
+            const summary = cloudSyncSummary();
+            const autoOn = HoardCloud.autoSyncOn(activeUser.id);
+            const syncLine = `<div class="mb-4 rounded-lg border ${conflicts.length || st.state === 'expired' ? 'border-rose-700 bg-rose-900/30' : 'border-slate-700 bg-slate-800/50'} px-4 py-3 text-sm">
+                <label class="flex items-start gap-2 cursor-pointer">
+                    <input type="checkbox" ${autoOn ? 'checked' : ''} ${disabled} onchange="cloudSetAutoSync(this.checked)" class="mt-1 accent-cyan-500">
+                    <span><span class="inline-block w-2 h-2 rounded-full ${summary.cls} mr-2 align-middle"></span><b>Automatic sync</b> ${autoOn
+                        ? 'is on. Hoard uploads your changes a few seconds after you make them and brings down changes made on another PC when this home page opens.'
+                        : 'is off. Nothing goes up or comes down by itself; click <b>Sync now</b> when you want to sync.'}</span>
+                </label>
+                ${conflicts.length ? '' : `<p class="text-xs text-slate-400 mt-1">${escapeHtml(summary.title)}</p>`}
+                ${conflicts.length ? `<p class="text-rose-200 mt-2">${escapeHtml(conflicts.map(HoardCloud.label).join(', '))} changed on this PC <i>and</i> online since they last matched, so Hoard didn't overwrite either. Pick which copy to keep in the table below (a backup of both is saved first).</p>` : ''}
+            </div>`;
+            const rows = keys.map(k => {
+                const l = local[k], o = online?.[k];
+                const same = o && HoardCloud.sameData(l, o.data);
+                return `<tr class="border-t border-slate-700">
+                    <td class="py-2 pr-3">${escapeHtml(CollectorStore.COLLECTIONS[k]?.icon || '')} ${escapeHtml(HoardCloud.label(k))}</td>
+                    <td class="py-2 pr-3 text-slate-300">${l === undefined ? '<span class="text-slate-500">nothing</span>' : escapeHtml(HoardCloud.describe(k, l))}${k === 'vehicles' ? '<div data-vehicle-files class="text-xs"></div>' : ''}</td>
+                    <td class="py-2 pr-3 text-slate-300">${cloudState.loading ? '…' : !online ? '<span class="text-slate-500">not checked</span>' : !o ? '<span class="text-slate-500">nothing</span>' : `${escapeHtml(HoardCloud.describe(k, o.data))}<div class="text-xs text-slate-500">saved ${escapeHtml(when(o.updatedAt))}</div>`}</td>
+                    <td class="py-2 text-xs">${conflicts.includes(k) && !same ? `<div class="text-rose-300 mb-1">changed on both</div>
+                        <button ${disabled} onclick="cloudResolve('${k}', 'local')" class="px-2 py-1 rounded bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 mb-1">Keep this PC's</button>
+                        <button ${disabled} onclick="cloudResolve('${k}', 'online')" class="px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 disabled:opacity-50">Keep online</button>`
+                        : online && o ? (same ? '<span class="text-emerald-400">same</span>' : pending.includes(k) ? '<span class="text-amber-400">uploading soon</span>' : '<span class="text-amber-400">different</span>') : ''}</td>
+                </tr>`;
+            }).join('');
+            const localHas = keys.some(k => local[k] !== undefined);
+            const onlineHas = !!online && Object.keys(online).length > 0;
+            const allSame = online && keys.length && keys.every(k => (local[k] === undefined && !online[k]) || (online[k] && HoardCloud.sameData(local[k], online[k].data)));
+
+            let actions = '';
+            if (cloudState.confirm === 'upload') {
+                actions = `<div class="rounded-xl border border-amber-600 bg-amber-900/30 p-4 text-sm">
+                    <p class="mb-3">This replaces the online copy of ${escapeHtml(keys.filter(k => local[k] !== undefined && online?.[k] && !HoardCloud.sameData(local[k], online[k].data)).map(HoardCloud.label).join(', ') || 'your collections')} with what's on this PC. A backup file of both copies is saved first.</p>
+                    <button ${disabled} onclick="cloudUpload(true)" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 font-semibold disabled:opacity-50">Yes, upload and replace</button>
+                    <button ${disabled} onclick="cloudState.confirm=null; renderCloud()" class="ml-2 px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600">Cancel</button></div>`;
+            } else if (cloudState.confirm === 'download') {
+                actions = `<div class="rounded-xl border border-amber-600 bg-amber-900/30 p-4 text-sm">
+                    <p class="mb-3">This replaces ${escapeHtml(Object.keys(online || {}).filter(k => local[k] !== undefined && !HoardCloud.sameData(local[k], online[k].data)).map(HoardCloud.label).join(', ') || 'nothing')} on this PC with the online copy${Object.keys(online || {}).some(k => local[k] === undefined) ? ' and adds the rest' : ''}. A backup file of both copies is saved first.</p>
+                    <button ${disabled} onclick="cloudDownload(true)" class="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 font-semibold disabled:opacity-50">Yes, use the online copy</button>
+                    <button ${disabled} onclick="cloudState.confirm=null; renderCloud()" class="ml-2 px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600">Cancel</button></div>`;
+            } else if (online && !cloudState.loading) {
+                const btns = [];
+                if (localHas && !allSame) btns.push(`<button ${disabled} onclick="cloudUpload(false)" class="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 font-semibold disabled:opacity-50">Upload my collections</button>`);
+                if (onlineHas && !allSame) btns.push(`<button ${disabled} onclick="cloudDownload(false)" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600 font-semibold disabled:opacity-50">Use the online copy on this PC</button>`);
+                const autoOk = autoOn && !conflicts.length && ['ok', 'working'].includes(st.state);
+                actions = allSame
+                    ? '<p class="text-sm text-emerald-300">Your online copy matches this PC.</p>'
+                    : autoOk
+                        ? '<p class="text-sm text-slate-300">The changes above go up on their own in a few seconds. Nothing to do.</p>'
+                        : `<p class="text-xs text-slate-400 mb-2">Or replace everything in one go:</p><div class="flex flex-wrap gap-2">${btns.join('')}</div>`;
+            }
+
+            box.innerHTML = `
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <p class="text-sm">Signed in online as <b>${escapeHtml(link.email)}</b>${link.lastUpload ? `<span class="text-slate-400"> · last upload ${escapeHtml(when(link.lastUpload))}</span>` : ''}</p>
+                    <div class="flex gap-2">
+                        <button ${disabled} onclick="cloudSyncNow()" class="px-3 py-1.5 text-xs rounded-lg bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50">Sync now</button>
+                        <button ${disabled} onclick="cloudSignOut()" class="px-3 py-1.5 text-xs rounded-lg bg-rose-800 hover:bg-rose-700 disabled:opacity-50">Sign out online</button>
+                    </div>
+                </div>
+                ${syncLine}
+                ${keys.length ? `<table class="w-full text-sm mb-4"><thead><tr class="text-left text-xs uppercase text-slate-400"><th class="pb-2">Collection</th><th class="pb-2">On this PC</th><th class="pb-2">Online</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
+                    : '<p class="text-sm text-slate-400 mb-4">There are no collections on this PC or online yet.</p>'}
+                ${actions}
+                ${window.HoardWeb ? '<p class="text-xs text-slate-400 mt-3">Backups are kept inside Hoard on this phone. <button onclick="HoardWeb.saveNewestBackup()" class="text-sky-300 underline">Save newest backup</button></p>' : ''}
+                ${cloudState.busy ? '<p class="text-sm text-slate-400 mt-3">Working…</p>' : ''}
+                ${cloudSharesHtml(online)}`;
+            updateCloudDot();
+            showVehicleFiles();
+        }
+
+        // Vehicles' pictures and receipts sync separately (vehicle-files.js); their status is under Vehicles in the table.
+        function showVehicleFiles() {
+            const box = document.querySelector('[data-vehicle-files]');
+            if (!box || !activeUser) return;
+            const s = VehicleFiles.describe(activeUser.id);
+            box.className = `text-xs ${s ? s.cls : ''}`;
+            box.textContent = s ? s.text : '';
+        }
+        window.addEventListener('hoard:vehicle-files', showVehicleFiles);
+
+        // ---- Sharing with friends' online accounts (phase 2) ----
+        function cloudShareChips(keys, onclickFor) {
+            return HoardCloud.COLLECTION_KEYS.map(k => {
+                const on = keys.includes(k);
+                const c = CollectorStore.COLLECTIONS[k];
+                return `<button type="button" ${cloudState.busy ? 'disabled' : ''} onclick="${onclickFor(k)}" aria-pressed="${on}"
+                    class="px-2.5 py-1 rounded-full text-xs font-semibold border ${on ? 'bg-sky-600/40 border-sky-400 text-white' : 'bg-slate-800 border-slate-600 text-slate-400'}">${on ? '✓ ' : ''}${escapeHtml(c.icon)} ${escapeHtml(c.label)}</button>`;
+            }).join('');
+        }
+
+        function cloudSharesHtml(online) {
+            const shares = cloudState.shares;
+            const list = !shares ? '<p class="text-sm text-slate-500">…</p>' : shares.length ? shares.map(sh => `
+                <div class="rounded-lg border border-slate-700 bg-slate-800/50 p-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <p class="text-sm"><b>${escapeHtml(sh.name)}</b> <span class="text-slate-400">${escapeHtml(sh.email)}</span></p>
+                        <button ${cloudState.busy ? 'disabled' : ''} onclick="cloudSetShare('${escapeHtml(sh.viewerId)}', [])" class="text-xs px-2 py-1 rounded bg-rose-900 hover:bg-rose-800">Stop sharing</button>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">${cloudShareChips(sh.keys, k => `cloudToggleShare('${escapeHtml(sh.viewerId)}', '${k}')`)}</div>
+                </div>`).join('') : '<p class="text-sm text-slate-400">You aren\'t sharing anything yet.</p>';
+            const notUploaded = online ? HoardCloud.COLLECTION_KEYS.filter(k => (cloudState.shares || []).some(sh => sh.keys.includes(k)) && !online[k]) : [];
+            return `
+                <div class="border-t border-slate-700 mt-6 pt-4 space-y-3">
+                    <h4 class="font-bold">Share with friends</h4>
+                    <p class="text-xs text-slate-400">Friends with their own online account see the collections you tick here, read-only, under <b>Shared with me</b> on their PC. They see your online copy, which Hoard keeps up to date on its own.</p>
+                    ${notUploaded.length ? `<p class="text-xs text-amber-300">Not uploaded yet, so friends can't open it: ${escapeHtml(notUploaded.map(HoardCloud.label).join(', '))}.</p>` : ''}
+                    ${list}
+                    <form onsubmit="cloudAddShare(event)" class="rounded-lg border border-dashed border-slate-600 p-3 space-y-2">
+                        <input id="cloudShareEmail" type="email" required placeholder="Friend's email (the one they used for their online account)" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm">
+                        <div class="flex flex-wrap gap-1.5">${cloudShareChips(cloudState.shareKeys, k => `cloudPickShareKey('${k}')`)}</div>
+                        <button ${cloudState.busy ? 'disabled' : ''} class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 font-semibold text-sm disabled:opacity-50">Share</button>
+                    </form>
+                </div>`;
+        }
+
+        function cloudPickShareKey(key) {
+            const email = document.getElementById('cloudShareEmail')?.value || '';
+            const set = new Set(cloudState.shareKeys);
+            if (set.has(key)) set.delete(key); else set.add(key);
+            cloudState.shareKeys = HoardCloud.COLLECTION_KEYS.filter(k => set.has(k));
+            renderCloud();
+            const input = document.getElementById('cloudShareEmail');
+            if (input) input.value = email;
+        }
+
+        function cloudAddShare(event) {
+            event.preventDefault();
+            const email = document.getElementById('cloudShareEmail').value.trim();
+            if (!cloudState.shareKeys.length) { setCloudMessage('Tick at least one collection to share.', 'error'); return; }
+            cloudRun(async () => {
+                const friend = await HoardCloud.findUser(activeUser.id, email);
+                const current = (cloudState.shares || []).find(sh => sh.viewerId === friend.id)?.keys || [];
+                const keys = await HoardCloud.setShares(activeUser.id, friend.id, [...new Set([...current, ...cloudState.shareKeys])]);
+                cloudState.shareKeys = [];
+                cloudState.shares = await HoardCloud.listMyShares(activeUser.id);
+                setCloudMessage(`${friend.name} can now see ${keys.map(HoardCloud.label).join(', ')} (read-only).`, 'ok');
+            });
+        }
+
+        function cloudToggleShare(viewerId, key) {
+            const sh = (cloudState.shares || []).find(x => x.viewerId === viewerId);
+            if (!sh) return;
+            const keys = sh.keys.includes(key) ? sh.keys.filter(k => k !== key) : [...sh.keys, key];
+            cloudSetShare(viewerId, keys);
+        }
+
+        function cloudSetShare(viewerId, keys) {
+            const sh = (cloudState.shares || []).find(x => x.viewerId === viewerId);
+            cloudRun(async () => {
+                await HoardCloud.setShares(activeUser.id, viewerId, keys);
+                cloudState.shares = await HoardCloud.listMyShares(activeUser.id);
+                setCloudMessage(keys.length ? `Updated what ${sh?.name || 'they'} can see.` : `Stopped sharing with ${sh?.name || 'them'}.`, 'ok');
+            });
+        }
+
+        async function cloudRun(task) {
+            cloudState.busy = true;
+            setCloudMessage('');
+            renderCloud();
+            try {
+                await task();
+            } catch (err) {
+                setCloudMessage(err.message || String(err), 'error');
+            }
+            cloudState.busy = false;
+            renderCloud();
+        }
+
+        function cloudLinkSession(session) {
+            HoardCloud.saveLink(activeUser.id, { ...session, linkedAt: new Date().toISOString() });
+            HoardCloud.scheduleSync(1500);
+        }
+
+        function cloudSignUp(event) {
+            event.preventDefault();
+            const name = document.getElementById('cloudUpName').value.trim();
+            const email = document.getElementById('cloudUpEmail').value.trim();
+            const password = document.getElementById('cloudUpPassword').value;
+            cloudRun(async () => {
+                cloudLinkSession(await HoardCloud.signUp(email, password, name));
+                setCloudMessage('Online account created. Next, upload your collections.', 'ok');
+                cloudState.online = await HoardCloud.listOnline(activeUser.id);
+                cloudState.shares = await HoardCloud.listMyShares(activeUser.id);
+            });
+        }
+
+        function cloudSignIn(event) {
+            event.preventDefault();
+            const email = document.getElementById('cloudInEmail').value.trim();
+            const password = document.getElementById('cloudInPassword').value;
+            cloudRun(async () => {
+                cloudLinkSession(await HoardCloud.signIn(email, password));
+                setCloudMessage('Signed in online.', 'ok');
+                cloudState.online = await HoardCloud.listOnline(activeUser.id);
+                cloudState.shares = await HoardCloud.listMyShares(activeUser.id);
+            });
+        }
+
+        function cloudSignOut() {
+            cloudRun(async () => {
+                const link = HoardCloud.getLink(activeUser.id);
+                await HoardCloud.signOut(link?.accessToken);
+                HoardCloud.saveLink(activeUser.id, { accessToken: null, refreshToken: null, expiresAt: null });
+                cloudState.online = null;
+                cloudState.shares = null;
+                cloudState.confirm = null;
+                setCloudMessage('Signed out online. Nothing on this PC or online was deleted.', 'ok');
+            });
+        }
+
+        function cloudBackupPayload(online) {
+            return {
+                user: { displayName: activeUser.displayName, email: activeUser.email },
+                thisPc: cloudLocalCollections(),
+                online: Object.fromEntries(Object.entries(online || {}).map(([k, v]) => [k, v.data]))
+            };
+        }
+
+        function cloudUpload(confirmed) {
+            cloudRun(async () => {
+                const online = await HoardCloud.listOnline(activeUser.id);
+                cloudState.online = online;
+                const local = cloudLocalCollections();
+                const replacing = Object.keys(online).some(k => local[k] !== undefined && !HoardCloud.sameData(local[k], online[k].data));
+                if (replacing && !confirmed) { cloudState.confirm = 'upload'; return; }
+                cloudState.confirm = null;
+                const where = await HoardCloud.saveBackup('before-upload', cloudBackupPayload(online));
+                const result = await HoardCloud.uploadAll(activeUser.id, local);
+                cloudState.online = result.online;
+                HoardCloud.markSynced(activeUser.id, result.online);
+                setCloudMessage(`Uploaded and checked: ${result.keys.map(HoardCloud.label).join(', ')}. Backup saved to ${where}.`, 'ok');
+            });
+        }
+
+        function cloudDownload(confirmed) {
+            cloudRun(async () => {
+                const online = await HoardCloud.listOnline(activeUser.id);
+                cloudState.online = online;
+                const local = cloudLocalCollections();
+                const replacing = Object.keys(online).some(k => local[k] !== undefined && !HoardCloud.sameData(local[k], online[k].data));
+                if (replacing && !confirmed) { cloudState.confirm = 'download'; return; }
+                cloudState.confirm = null;
+                const keys = Object.keys(online);
+                if (!keys.length) throw new Error('There is nothing online to download yet.');
+                const where = await HoardCloud.saveBackup('before-download', cloudBackupPayload(online));
+                const appData = loadAppData();
+                const user = appData.users[activeUser.id];
+                if (!user.collections || typeof user.collections !== 'object') user.collections = {};
+                keys.forEach(k => { user.collections[k] = online[k].data; });
+                user.cloud = { ...(user.cloud || {}), lastDownload: new Date().toISOString() };
+                try {
+                    saveAppData(appData);
+                } catch (err) {
+                    throw new Error('Could not save on this PC (storage is full?). Nothing was changed. Backup saved to ' + where + '.');
+                }
+                HoardCloud.markSynced(activeUser.id, online);
+                setCloudMessage(`This PC now has the online copy of ${keys.map(HoardCloud.label).join(', ')}. Backup saved to ${where}.`, 'ok');
+                activeUser = { id: activeUser.id, ...loadAppData().users[activeUser.id] };
+                renderOverview();
+            });
+        }
+
+        function closeSharedWithMe() {
+            document.getElementById('sharedWithMeModal').classList.add('hidden');
+        }
+
+        initializeSession();
+    </script>
+
+</body>
+</html>
