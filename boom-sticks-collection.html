@@ -53,7 +53,7 @@
 
     <section id="view-add" class="space-y-4 hidden">
       <h2 class="text-2xl font-bold">Add Boom Stick</h2>
-      <form id="boomForm" onsubmit="saveRecord(event)" class="grid md:grid-cols-2 gap-3 rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
+      <form id="boomForm" onsubmit="saveRecord(event)" class="grid grid-cols-1 md:grid-cols-2 gap-3 rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
         <input id="make" required placeholder="Make" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
         <input id="model" required placeholder="Model" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
         <input id="serialNumber" required placeholder="Serial Number" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
@@ -112,6 +112,7 @@ const GUIDE = {
       <li>Click a column heading to sort by it; click again to reverse (↑ / ↓).</li>
       <li>The <b>Picture</b> column shows each item's first picture. Click it, or the serial number, to see all its pictures, add more (<b>Add Image</b>) or remove one. Items with none show <b>+ Picture</b>.</li>
       <li><b>Edit</b> opens the item in the form; <b>Delete</b> removes it.</li>
+      <li>On a phone each item is a card instead of a table row, with the same picture, serial number and buttons. <b>Sort by</b> above the cards replaces the column headings; the arrow next to it reverses the order.</li>
     </ul>` },
   add: { title: 'Add Item', html: `
     <p>Fill in make, model and serial number (needed), then pick the <b>Action</b> (Break, Bolt, Lever, Pump, Revolver, Semi-Auto, Auto) and add the caliber, place of purchase, purchase date and cost. <b>Save</b> adds it to the table; <b>Cancel</b> clears the form.</p>
@@ -208,6 +209,7 @@ function renderTable() {
     ['make','Make'], ['model','Model'], ['serialNumber','Serial Number'], ['action','Action'], ['caliber','Caliber'],
     ['placeOfPurchase','Place of Purchase'], ['purchaseDate','Purchase Date'], ['cost','Cost']
   ];
+  if (HoardPhone.on()) { tableWrap.innerHTML = cardsHtml(rows, cols); return; }
   tableWrap.innerHTML = `
   <table class="w-full min-w-[1100px] text-sm">
     <thead class="text-left text-slate-300 border-b border-slate-700">
@@ -230,6 +232,28 @@ function renderTable() {
     </tbody>
   </table>`;
 }
+
+// On a phone the table is too wide, so each record is a card (phone.js says when; the PC keeps the table).
+function cardsHtml(rows, cols) {
+  if (!rows.length) return '<p class="py-6 text-slate-400">No records yet.</p>';
+  const detail = (label, value) => value ? `<div class="min-w-0"><dt class="text-xs text-slate-400">${label}</dt><dd class="break-words">${escapeHtml(value)}</dd></div>` : '';
+  return `${HoardPhone.sortBar(cols, sortKey, sortDir, 'setSort')}
+  <div class="grid sm:grid-cols-2 gap-3">
+    ${rows.map(r => `
+    <article data-card class="min-w-0 flex flex-col gap-3 rounded-xl border border-slate-700 bg-slate-900/70 p-3 text-sm">
+      <div class="flex gap-3">
+        <div class="shrink-0">${coverCell(r)}</div>
+        <div class="flex-1 min-w-0">
+          <h3 class="text-base font-bold leading-snug break-words">${escapeHtml(r.make)} ${escapeHtml(r.model)}</h3>
+          <button onclick="openSerialModal('${r.id}')" class="max-w-full py-1 text-left text-cyan-300 underline break-all">${escapeHtml(r.serialNumber)}</button>
+        </div>
+      </div>
+      <dl class="grid grid-cols-2 gap-x-3 gap-y-2 empty:hidden">${[detail('Action', r.action), detail('Caliber', r.caliber), detail('Place of Purchase', r.placeOfPurchase), detail('Purchase Date', r.purchaseDate), detail('Cost', r.cost ? `$${Number(r.cost).toFixed(2)}` : '')].join('')}</dl>
+      <div class="mt-auto flex gap-2"><button onclick="editRecord('${r.id}')" class="flex-1 py-2.5 rounded-lg bg-amber-700 font-semibold">Edit</button><button onclick="deleteRecord('${r.id}')" class="flex-1 py-2.5 rounded-lg bg-rose-700 font-semibold">Delete</button></div>
+    </article>`).join('')}
+  </div>`;
+}
+window.addEventListener('hoard:phone', renderTable);
 
 // First picture of a record, shown at the start of its table row like a book cover.
 function coverCell(r) {

@@ -60,7 +60,7 @@
         <span class="text-slate-500">.csv file, opens in Excel. Columns: Container Type, Container ID, Location, Item Description, Qty.</span>
       </div>
       <div id="importStatus" class="hidden rounded-lg border border-emerald-600/50 bg-emerald-900/30 px-3 py-2 text-sm"></div>
-      <p class="text-slate-400 text-sm">Click a Container ID to see and add the items inside it. Use Edit to change a container's details.</p>
+      <p id="containerHint" class="text-slate-400 text-sm">Click a Container ID to see and add the items inside it. Use Edit to change a container's details.</p>
 
 
       <div id="containerTableWrap" class="overflow-x-auto"></div>
@@ -82,7 +82,7 @@
       <button type="button" onclick="closeContainerForm()">✕</button>
     </div>
     <p id="containerFormHint" class="text-slate-400 text-sm mb-4"></p>
-    <form id="containerForm" onsubmit="saveContainer(event)" class="grid md:grid-cols-2 gap-3">
+    <form id="containerForm" onsubmit="saveContainer(event)" class="grid grid-cols-1 md:grid-cols-2 gap-3">
       <label class="text-sm text-slate-300">Container Type
         <input id="containerType" required placeholder="e.g. Tote, Shelf, Drawer" class="mt-1 w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-white" />
       </label>
@@ -112,7 +112,7 @@
       <button onclick="closeContainerModal()">✕</button>
     </div>
 
-    <form id="itemForm" onsubmit="saveItem(event)" class="grid md:grid-cols-3 gap-3 rounded-2xl border-2 border-cyan-700/60 bg-slate-800/60 p-4 mb-4">
+    <form id="itemForm" onsubmit="saveItem(event)" class="grid grid-cols-1 md:grid-cols-3 gap-3 rounded-2xl border-2 border-cyan-700/60 bg-slate-800/60 p-4 mb-4">
       <div class="md:col-span-3 font-semibold" id="itemFormTitle">Add an item to this container</div>
       <input id="itemDescription" required placeholder="Description" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-600" />
       <input id="itemQty" required type="number" min="0" step="1" placeholder="Qty" class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-600" />
@@ -153,6 +153,7 @@ const GUIDE = {
       <li><b>+ Add Container</b> opens a form: type (tote, shelf, drawer...), ID, location and an optional picture. <b>Edit</b> on a row changes a container; <b>Delete</b> removes it.</li>
       <li>Click a <b>Container ID</b> to open it: add items (description, quantity, optional picture), and <b>Edit</b> or <b>Delete</b> each item. The <b>Items</b> count adds up the quantities.</li>
       <li><b>Export to spreadsheet</b> saves a .csv file that opens in Excel (Container Type, Container ID, Location, Item Description, Qty; pictures aren't included). <b>Import from spreadsheet</b> reads the same columns and adds or updates containers and items. It never deletes anything.</li>
+      <li>On a phone each container, item and search result is a card instead of a table row. Tap a container's card or its <b>Open</b> button to see what's inside. <b>Sort by</b> above the cards replaces the column headings; the arrow next to it reverses the order.</li>
     </ul>` },
   search: { title: 'Global Search', html: `<p>Type to search every container (type, ID, location) and every item inside them (description, quantity) at once, to find where something is kept.</p>` },
   other: { title: 'Sidebar and sharing', html: `<p>The sidebar shows your totals. When you open someone else's shared Storage from the home page, it's read-only: adding, editing and deleting are hidden.</p>` },
@@ -253,6 +254,62 @@ function deleteContainer(id) {
 
 function setContainerSort(key) { containerSortDir = containerSortKey === key && containerSortDir === 'asc' ? 'desc' : 'asc'; containerSortKey = key; renderContainers(); }
 
+// On a phone the tables are too wide, so each row is a card (phone.js says when; the PC keeps the tables).
+const PHONE_CARD = 'min-w-0 flex flex-col gap-3 rounded-xl border border-slate-700 bg-slate-900/70 p-3 text-sm';
+const PHONE_BTN = 'flex-1 py-2.5 rounded-lg font-semibold';
+function phoneCards(cards, empty) {
+  return cards.length ? `<div class="grid sm:grid-cols-2 gap-3">${cards.join('')}</div>` : `<p class="py-6 text-slate-400">${empty}</p>`;
+}
+function phonePicture(src) {
+  return src ? `<img src="${escapeHtml(src)}" alt="" class="shrink-0 w-20 h-20 object-cover rounded-lg" />`
+    : '<span class="shrink-0 w-20 h-20 flex items-center justify-center rounded-lg border border-dashed border-slate-700 text-xs text-slate-500">No image</span>';
+}
+function containerCard(c) {
+  const qty = containerQty(c), kinds = c.items?.length || 0;
+  return `
+    <article data-card class="${PHONE_CARD}">
+      <button onclick="openContainerModal('${c.id}')" class="flex gap-3 text-left">
+        ${phonePicture(c.image)}
+        <span class="flex-1 min-w-0 space-y-0.5">
+          <span class="block text-base font-bold text-cyan-300 break-words">${escapeHtml(c.containerId)}</span>
+          <span class="block text-slate-300 break-words">${escapeHtml(c.containerType)}</span>
+          <span class="block text-slate-300 break-words">${escapeHtml(c.location)}</span>
+          <span class="block text-slate-400">${qty} ${qty === 1 ? 'item' : 'items'}${kinds > 1 ? ` (${kinds} kinds)` : ''}</span>
+        </span>
+      </button>
+      <div class="mt-auto flex gap-2"><button onclick="openContainerModal('${c.id}')" class="${PHONE_BTN} bg-cyan-700">Open</button><button onclick="editContainer('${c.id}')" class="${PHONE_BTN} bg-amber-700">Edit</button><button onclick="deleteContainer('${c.id}')" class="${PHONE_BTN} bg-rose-700">Delete</button></div>
+    </article>`;
+}
+function itemCard(i) {
+  return `
+    <article data-card class="${PHONE_CARD}">
+      <div class="flex gap-3">
+        ${phonePicture(i.image)}
+        <div class="flex-1 min-w-0 space-y-0.5"><p class="text-base font-bold">${escapeHtml(i.description)}</p><p class="text-slate-300">Qty ${escapeHtml(i.qty)}</p></div>
+      </div>
+      <div class="mt-auto flex gap-2"><button onclick="editItem('${i.id}')" class="${PHONE_BTN} bg-amber-700">Edit</button><button onclick="deleteItem('${i.id}')" class="${PHONE_BTN} bg-rose-700">Delete</button></div>
+    </article>`;
+}
+function resultCard(r) {
+  return `
+    <article data-card class="${PHONE_CARD}">
+      <div class="flex gap-3">
+        ${phonePicture(r.image)}
+        <div class="flex-1 min-w-0 space-y-0.5">
+          <p class="text-base font-bold">${r.description ? escapeHtml(r.description) : '<span class="text-slate-400">Empty container</span>'}</p>
+          ${r.qty === '' ? '' : `<p class="text-slate-300">Qty ${escapeHtml(r.qty)}</p>`}
+          <p class="text-slate-300">In ${escapeHtml(r.containerId)} (${escapeHtml(r.containerType)})</p>
+          <p class="text-slate-300">${escapeHtml(r.location)}</p>
+        </div>
+      </div>
+    </article>`;
+}
+window.addEventListener('hoard:phone', () => {
+  renderContainers();
+  renderSearchResults();
+  if (activeContainerId) renderItems();
+});
+
 function renderContainers() {
   const q = containerSearch.value.trim().toLowerCase();
   const rows = storageData.filter(c => {
@@ -268,6 +325,13 @@ function renderContainers() {
     return 0;
   });
 
+  const phone = HoardPhone.on();
+  containerHint.textContent = `${phone ? 'Tap a container' : 'Click a Container ID'} to see and add the items inside it. Use Edit to change a container's details.`;
+  if (phone) {
+    const cols = [['containerType', 'Container Type'], ['containerId', 'Container ID'], ['location', 'Location']];
+    containerTableWrap.innerHTML = (rows.length ? HoardPhone.sortBar(cols, containerSortKey, containerSortDir, 'setContainerSort') : '') + phoneCards(rows.map(containerCard), 'No containers yet.');
+    return;
+  }
   containerTableWrap.innerHTML = `
     <table class="w-full min-w-[1000px] text-sm">
       <thead class="text-left text-slate-300 border-b border-slate-700">
@@ -372,6 +436,7 @@ function renderItems() {
   refreshModalTitle();
   const c = storageData.find(x => x.id === activeContainerId);
   const items = c?.items || [];
+  if (HoardPhone.on()) { itemTableWrap.innerHTML = phoneCards(items.map(itemCard), 'No items in this container yet.'); return; }
   itemTableWrap.innerHTML = `
     <table class="w-full min-w-[650px] text-sm">
       <thead class="text-left text-slate-300 border-b border-slate-700">
@@ -409,6 +474,7 @@ function renderSearchResults() {
     });
   });
 
+  if (HoardPhone.on()) { searchResultsWrap.innerHTML = phoneCards(results.map(resultCard), 'No matching records.'); return; }
   searchResultsWrap.innerHTML = `
     <table class="w-full min-w-[900px] text-sm">
       <thead class="text-left text-slate-300 border-b border-slate-700">

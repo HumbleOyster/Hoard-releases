@@ -78,6 +78,17 @@
         return s.length === 10 || s.length === 13 ? s : typed;
     }
 
+    // The 13-digit form of an ISBN, so a 10-digit one saved earlier matches a scanned barcode. '' if it isn't an ISBN.
+    function isbn13(raw) {
+        const s = cleanIsbn(raw);
+        if (isbn13Ok(s)) return /^97[89]/.test(s) && !s.startsWith('9790') ? s : ''; // 9790 is sheet music
+        if (!isbn10Ok(s)) return '';
+        const twelve = `978${s.slice(0, 9)}`;
+        let sum = 0;
+        for (let i = 0; i < 12; i++) sum += Number(twelve[i]) * (i % 2 ? 3 : 1);
+        return twelve + ((10 - (sum % 10)) % 10);
+    }
+
     // ---- Tags and series -------------------------------------------------------------------
 
     // Tags that describe a copy rather than name a series.
@@ -338,7 +349,69 @@
         return null;
     }
 
-    const api = { parseCsv, cleanIsbn, guessSeries, readImport, mergeImport, toCsv, needsCover, findCover };
+    // ---- One book by its ISBN (barcode scan) -------------------------------------------------
+
+    async function getJson(url, fetchFn) {
+        const res = await fetchFn(url);
+        if (!res.ok) throw new Error(`${new URL(url).hostname} ${res.status}`);
+        return res.json();
+    }
+
+    // Open Library's record of this exact printing. The author is often only on the work, which its search has.
+    async function openLibraryBook(isbn, fetchFn) {
+        const key = `ISBN:${isbn}`;
+        const d = (await getJson(`https://openlibrary.org/api/books?bibkeys=${key}&format=json&jscmd=details`, fetchFn))[key]?.details;
+        const found = {
+            title: d?.title || '',
+            author: d?.authors?.[0]?.name || '',
+            series: [].concat(d?.series || [])[0] || '',
+            coverId: (d?.covers || []).find(c => c > 0) || null,
+        };
+        if (!found.title || !found.author || !found.coverId) {
+            try {
+                const doc = (await getJson(`https://openlibrary.org/search.json?${new URLSearchParams({ isbn, limit: '1', fields: 'title,author_name,cover_i' })}`, fetchFn)).docs?.[0];
+                found.title = found.title || doc?.title || '';
+                found.author = found.author || doc?.author_name?.[0] || '';
+                found.coverId = found.coverId || doc?.cover_i || null;
+            } catch (err) { if (!found.title) throw err; }
+        }
+        return found.title ? { ...found, coverId: found.coverId ? String(found.coverId) : null, coverUrl: null } : null;
+    }
+
+    async function googleBook(isbn, fetchFn) {
+        const info = (await getJson(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}&maxResults=1`, fetchFn)).items?.[0]?.volumeInfo;
+        if (!info?.title) return null;
+        const image = info.imageLinks?.thumbnail || info.imageLinks?.smallThumbnail;
+        return { title: info.title, author: info.authors?.[0] || '', series: '', coverId: null, coverUrl: image ? cleanGoogleImage(image) : null };
+    }
+
+    // { title, author, series, coverId, coverUrl }, or null when neither site knows the ISBN. Throws when Open Library
+    // couldn't be reached and Google Books didn't have it. (Google often refuses requests, so its errors don't count.)
+    async function lookupIsbn(isbn, fetchFn) {
+        let book = null, failed = null;
+        try { book = await openLibraryBook(isbn, fetchFn); } catch (err) { failed = err; }
+        if (book && (book.coverId && book.author)) return book;
+        let other = null;
+        try { other = await googleBook(isbn, fetchFn); } catch { /* Open Library's answer stands */ }
+        if (book) return { ...book, author: book.author || other?.author || '', coverUrl: book.coverId ? null : other?.coverUrl || null };
+        if (!other && failed) throw failed;
+        return other;
+    }
+
+    // What the saved books say about an ISBN: { owned, wished } (the same ISBN, 10 or 13 digits) and { sameTitle },
+    // a library book with this title and author but another ISBN.
+    function findSaved(data, isbn, book) {
+        const has = b => isbn13(b.isbn) === isbn;
+        const norm = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+        const same = b => book && norm(b.title) === norm(book.title) && norm(b.author) === norm(book.author);
+        return {
+            owned: (data.books || []).filter(has),
+            wished: (data.wishlist || []).find(has) || (data.wishlist || []).find(same) || null,
+            sameTitle: (data.books || []).find(b => !has(b) && same(b)) || null,
+        };
+    }
+
+    const api = { isbn13, lookupIsbn, findSaved, parseCsv, cleanIsbn, guessSeries, readImport, mergeImport, toCsv, needsCover, findCover };
     if (typeof window !== 'undefined') window.BookWormIO = api;
     if (typeof module !== 'undefined') module.exports = api;
 })();

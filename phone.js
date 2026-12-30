@@ -34,8 +34,12 @@
     html.hoard-phone .hoard-phone-menu { position: fixed !important; inset: 0 auto 0 0 !important; width: min(86vw, 21rem) !important; min-width: 0 !important;
         max-width: none !important; height: 100dvh !important; min-height: 0 !important; overflow-y: auto; overscroll-behavior: contain; z-index: 60;
         padding: calc(env(safe-area-inset-top) + 1rem) 1.25rem calc(var(--phone-bar) + 1rem) max(1.25rem, env(safe-area-inset-left)) !important;
-        background: #0f172a !important; backdrop-filter: none !important; visibility: hidden; transform: translateX(-102%); transition: transform 0.2s ease-out, visibility 0.2s; }
-    html.hoard-phone.hoard-phone-menu-open .hoard-phone-menu { visibility: visible; transition: transform 0.2s ease-out; transform: none; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.65); }
+        background: #0f172a !important; backdrop-filter: none !important; visibility: hidden; transform: translateX(-102%); }
+    /* Only once the page is up, or the menu would be seen sliding away every time a page opens. */
+    html.hoard-phone.hoard-phone-ready .hoard-phone-menu { transition: transform 0.2s ease-out, visibility 0.2s; }
+    /* Opening shows it at once: Search puts the cursor in a box in the menu, which can't take it while still hidden. */
+    html.hoard-phone.hoard-phone-ready.hoard-phone-menu-open .hoard-phone-menu { transition: transform 0.2s ease-out; }
+    html.hoard-phone.hoard-phone-menu-open .hoard-phone-menu { visibility: visible; transform: none; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.65); }
     html.hoard-phone.hoard-phone-menu-open, html.hoard-phone.hoard-phone-menu-open body { overflow: hidden; }
     html.hoard-phone #homeSidebar > [data-sidebar-scroll] { padding: 0; overflow: visible; }
     html.hoard-phone .hoard-collapse, html.hoard-phone .hoard-phone-menu [data-shrink], html.hoard-phone .hoard-phone-menu > .hoard-strip { display: none !important; }
@@ -136,6 +140,7 @@
         if (vp && !/viewport-fit/.test(vp.content)) vp.content += ', viewport-fit=cover';
         addBar();
         refresh();
+        requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('hoard-phone-ready')));
         new MutationObserver(refresh).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
         // A tap outside the menu closes it and does nothing else.
         document.addEventListener('click', (e) => {
@@ -153,13 +158,25 @@
         }, true);
     }
 
+    // Cards have no column headings to tap, so a list that is a table on the PC gets this row on a phone: what to sort
+    // by, and which way round. columns is [[key, label]]; fn is the name of the page's sort function, which sorts by a
+    // new key or, given the current one again, turns the order round.
+    function sortBar(columns, key, dir, fn) {
+        return `<div class="flex gap-2 mb-3">
+            <label class="flex-1 min-w-0 flex items-center gap-2 text-sm text-slate-400">Sort by
+                <select onchange="${fn}(this.value)" class="flex-1 min-w-0 px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-white">${columns.map(([k, label]) => `<option value="${k}"${k === key ? ' selected' : ''}>${label}</option>`).join('')}</select>
+            </label>
+            <button type="button" onclick="${fn}('${key}')" aria-label="${dir === 'asc' ? 'Lowest first. Tap for highest first' : 'Highest first. Tap for lowest first'}" class="shrink-0 w-12 rounded-lg bg-slate-800 border border-slate-600 text-lg">${dir === 'asc' ? '↑' : '↓'}</button>
+        </div>`;
+    }
+
     const style = document.createElement('style');
     style.id = 'hoard-phone-style';
     style.textContent = css;
     document.head.appendChild(style);
     apply();
     media.addEventListener('change', () => { apply(); window.dispatchEvent(new Event('hoard:phone')); });
-    window.HoardPhone = { on, openMenu, closeMenu };
+    window.HoardPhone = { on, openMenu, closeMenu, sortBar };
     if (document.body && document.readyState !== 'loading') start();
     else document.addEventListener('DOMContentLoaded', start);
 })();
