@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Boom Sticks · Hoard</title>
+  <link rel="stylesheet" href="tailwind.css">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="icon" href="icon-512.png">
+    <meta name="theme-color" content="#020617">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Hoard">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <script src="webapp.js"></script>
+    <script src="collector-store.js"></script>
+    <script src="hoard-cloud.js"></script>
+    <script src="user-guide.js"></script>
+    <script src="phone.js"></script>
+    <script>CollectorStore.guardCollection('boom-sticks');</script>
+<style>
+  .collector-read-only form,
+  .collector-read-only [data-view="add"],
+  .collector-read-only label:has(> input[type="file"]),
+  .collector-read-only button[onclick^="edit"],
+  .collector-read-only button[onclick^="delete"],
+  .collector-read-only button[onclick^="remove"] { display: none !important; }
+</style>
+</head>
+<body class="bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-white min-h-screen">
+<div class="min-h-screen flex">
+  <aside data-sidebar class="w-80 shrink-0 border-r border-slate-800 bg-slate-900/80 p-6">
+    <button onclick="window.location.href='index (1).html'" class="mb-6 text-slate-300 hover:text-white text-sm">← Back to all collections</button>
+    <h1 class="text-3xl font-black mb-2 bg-gradient-to-r from-rose-300 to-orange-300 bg-clip-text text-transparent">Boom Sticks</h1>
+    <p class="text-slate-400 text-sm mb-6">Track your collection with sortable columns, fast filtering, and serial-linked images.</p>
+    <nav class="space-y-2" id="sidebarNav">
+      <button data-view="table" onclick="setView('table')" class="w-full text-left px-4 py-3 rounded-xl bg-rose-600/20 border border-rose-500/40">📋 Collection Table</button>
+      <button data-view="add" onclick="setView('add')" class="w-full text-left px-4 py-3 rounded-xl hover:bg-slate-800">➕ Add Item</button>
+    </nav>
+    <div class="mt-6 rounded-xl border border-slate-700 bg-slate-800/50 p-4 text-sm text-slate-300" id="stats"></div>
+    <button type="button" onclick="openGuide()" class="mt-6 w-full flex items-center gap-3 px-4 py-3 rounded-lg border border-slate-700/70 text-slate-300 hover:text-white hover:bg-slate-800/60 transition-colors"><span class="w-5 h-5 flex items-center justify-center rounded-full border border-current text-xs font-bold">?</span><span class="font-medium">User guide</span></button>
+    <button type="button" onclick="HoardGuide.openSupport()" class="mt-2 w-full flex items-center gap-3 px-4 py-3 rounded-lg border border-slate-700/70 text-slate-300 hover:text-white hover:bg-slate-800/60 transition-colors"><span class="w-5 h-5 flex items-center justify-center rounded-full border border-current text-[10px] font-bold">✉</span><span class="font-medium">Support</span></button>
+  </aside>
+
+  <main class="flex-1 min-w-0 p-6 md:p-8 lg:p-10 overflow-y-auto">
+    <section id="view-table" class="space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <h2 class="text-2xl font-bold">Collection Table</h2>
+        <input id="tableSearch" oninput="renderTable()" placeholder="Live search make, model, serial, action, caliber..." class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 md:w-96" />
+      </div>
+      <div id="tableWrap" class="overflow-x-auto"></div>
+    </section>
+
+    <section id="view-add" class="space-y-4 hidden">
+      <h2 class="text-2xl font-bold">Add Boom Stick</h2>
+      <form id="boomForm" onsubmit="saveRecord(event)" class="grid md:grid-cols-2 gap-3 rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
+        <input id="make" required placeholder="Make" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
+        <input id="model" required placeholder="Model" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
+        <input id="serialNumber" required placeholder="Serial Number" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
+        <select id="action" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600">
+          <option value="">Action</option>
+          <option>Break</option><option>Bolt</option><option>Lever</option><option>Pump</option>
+          <option>Revolver</option><option>Semi-Auto</option><option>Auto</option>
+        </select>
+        <input id="caliber" placeholder="Caliber" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
+        <input id="placeOfPurchase" placeholder="Place of Purchase" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
+        <input id="purchaseDate" type="date" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
+        <input id="cost" type="number" step="0.01" min="0" placeholder="Cost" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
+        <input type="hidden" id="editingId" />
+        <div class="md:col-span-2 flex gap-2">
+          <button class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 font-semibold">Save</button>
+          <button type="button" onclick="resetForm()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600">Cancel</button>
+        </div>
+      </form>
+    </section>
+  </main>
+</div>
+
+<div id="serialModal" class="hidden fixed inset-0 z-50 bg-black/70 p-4 flex items-center justify-center">
+  <div class="w-full max-w-3xl rounded-2xl border border-slate-700 bg-slate-900 p-5 max-h-[85vh] overflow-y-auto">
+    <div class="flex items-center justify-between mb-4">
+      <h3 class="text-xl font-bold">Serial Images: <span id="serialModalTitle"></span></h3>
+      <button onclick="closeSerialModal()">✕</button>
+    </div>
+    <label class="inline-block px-3 py-2 rounded-lg bg-cyan-700 hover:bg-cyan-600 cursor-pointer text-sm font-semibold mb-4">Add Image
+      <input type="file" class="hidden" accept="image/*" onchange="addSerialImage(event)" />
+    </label>
+    <div id="serialImageGrid" class="grid sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4"></div>
+  </div>
+</div>
+
+<script>
+// Saved per user in the shared store (collector-store.js); ?sharedFrom= opens a shared collection read-only.
+const collectionView = CollectorStore.getViewContext('boom-sticks');
+CollectorStore.markReadOnly(collectionView);
+let boomData = loadData();
+let sortKey = 'make';
+let sortDir = 'asc';
+let activeView = 'table';
+let activeSerialId = null;
+
+function loadData() { return CollectorStore.loadCollection('boom-sticks', collectionView.ownerId).records; }
+function saveData() { if (collectionView.readOnly) return; CollectorStore.saveCollection('boom-sticks', { records: boomData }, collectionView.ownerId); updateStats(); }
+function uid() { return `boom_${Date.now()}_${Math.random().toString(36).slice(2,8)}`; }
+
+// ---- User guide (Bob's call). KEEP UP TO DATE: any change to how the Boom Sticks page works must update its text here. ----
+const GUIDE = {
+  table: { title: 'Collection Table', html: `
+    <p>Every item in one table: picture, make, model, serial number, action, caliber, place and date of purchase, and cost.</p>
+    <ul>
+      <li>The search box filters the table as you type (make, model, serial, action, caliber...).</li>
+      <li>Click a column heading to sort by it; click again to reverse (↑ / ↓).</li>
+      <li>The <b>Picture</b> column shows each item's first picture. Click it, or the serial number, to see all its pictures, add more (<b>Add Image</b>) or remove one. Items with none show <b>+ Picture</b>.</li>
+      <li><b>Edit</b> opens the item in the form; <b>Delete</b> removes it.</li>
+    </ul>` },
+  add: { title: 'Add Item', html: `
+    <p>Fill in make, model and serial number (needed), then pick the <b>Action</b> (Break, Bolt, Lever, Pump, Revolver, Semi-Auto, Auto) and add the caliber, place of purchase, purchase date and cost. <b>Save</b> adds it to the table; <b>Cancel</b> clears the form.</p>
+    <p>Editing an item uses the same form. Pictures are added from the table.</p>` },
+  other: { title: 'Sidebar and sharing', html: `<p>The sidebar shows your totals. When you open someone else's shared Boom Sticks from the home page, it's read-only: the form, Edit and Delete are hidden.</p>` },
+};
+function openGuide() {
+  const key = GUIDE[activeView] ? activeView : 'table';
+  HoardGuide.open({ label: 'Boom Sticks', title: GUIDE[key].title, html: GUIDE[key].html,
+    sections: [GUIDE.other], others: ['table', 'add'].filter(k => k !== key).map(k => GUIDE[k]) });
+}
+function setView(view) {
+  activeView = view;
+  ['table','add'].forEach(v => document.getElementById(`view-${v}`).classList.toggle('hidden', v !== view));
+  document.querySelectorAll('#sidebarNav button').forEach(btn => {
+    const active = btn.dataset.view === view;
+    btn.classList.toggle('bg-rose-600/20', active);
+    btn.classList.toggle('border', active);
+    btn.classList.toggle('border-rose-500/40', active);
+  });
+}
+
+function saveRecord(event) {
+  event.preventDefault();
+  const id = document.getElementById('editingId').value || uid();
+  const existing = boomData.find(r => r.id === id);
+  const images = existing?.images || [];
+  const record = {
+    id,
+    make: make.value.trim(),
+    model: model.value.trim(),
+    serialNumber: serialNumber.value.trim(),
+    action: action.value.trim(),
+    caliber: caliber.value.trim(),
+    placeOfPurchase: placeOfPurchase.value.trim(),
+    purchaseDate: purchaseDate.value,
+    cost: cost.value,
+    images
+  };
+  const idx = boomData.findIndex(r => r.id === id);
+  if (idx >= 0) boomData[idx] = record; else boomData.push(record);
+  saveData();
+  renderTable();
+  resetForm();
+  setView('table');
+}
+
+const ACTIONS = ['Break', 'Bolt', 'Lever', 'Pump', 'Revolver', 'Semi-Auto', 'Auto'];
+
+// Older records may hold a typed-in action that isn't in the list; keep it selectable so editing never loses it.
+function setActionValue(value) {
+  action.querySelectorAll('option[data-legacy]').forEach(o => o.remove());
+  const v = value || '';
+  const match = ACTIONS.find(a => a.toLowerCase() === v.toLowerCase());
+  if (v && !match) {
+    const opt = document.createElement('option');
+    opt.value = v; opt.textContent = v; opt.dataset.legacy = '1';
+    action.appendChild(opt);
+  }
+  action.value = match || v;
+}
+
+function resetForm() { document.getElementById('boomForm').reset(); editingId.value = ''; setActionValue(''); }
+
+function editRecord(id) {
+  const r = boomData.find(x => x.id === id);
+  if (!r) return;
+  editingId.value = r.id;
+  make.value = r.make || ''; model.value = r.model || ''; serialNumber.value = r.serialNumber || '';
+  setActionValue(r.action); caliber.value = r.caliber || ''; placeOfPurchase.value = r.placeOfPurchase || '';
+  purchaseDate.value = r.purchaseDate || ''; cost.value = r.cost || '';
+  setView('add');
+}
+
+function deleteRecord(id) {
+  if (!confirm('Delete this record?')) return;
+  boomData = boomData.filter(r => r.id !== id);
+  saveData(); renderTable();
+}
+
+function setSort(key) { sortDir = sortKey === key && sortDir === 'asc' ? 'desc' : 'asc'; sortKey = key; renderTable(); }
+
+function renderTable() {
+  const q = tableSearch.value.trim().toLowerCase();
+  const rows = boomData.filter(r => Object.entries(r).filter(([k]) => k !== 'images').map(([,v]) => v).join(' ').toLowerCase().includes(q));
+  rows.sort((a,b) => {
+    const av = `${a[sortKey] || ''}`.toLowerCase();
+    const bv = `${b[sortKey] || ''}`.toLowerCase();
+    if (av < bv) return sortDir === 'asc' ? -1 : 1;
+    if (av > bv) return sortDir === 'asc' ? 1 : -1;
+    return 0;
+  });
+  const cols = [
+    ['make','Make'], ['model','Model'], ['serialNumber','Serial Number'], ['action','Action'], ['caliber','Caliber'],
+    ['placeOfPurchase','Place of Purchase'], ['purchaseDate','Purchase Date'], ['cost','Cost']
+  ];
+  tableWrap.innerHTML = `
+  <table class="w-full min-w-[1100px] text-sm">
+    <thead class="text-left text-slate-300 border-b border-slate-700">
+      <tr><th class="px-3 py-2">Picture</th>${cols.map(([k,l]) => `<th class="px-3 py-2"><button onclick="setSort('${k}')" class="hover:text-white">${l}${sortKey===k ? (sortDir==='asc'?' ↑':' ↓') : ''}</button></th>`).join('')}<th class="px-3 py-2">Actions</th></tr>
+    </thead>
+    <tbody>
+      ${rows.length ? rows.map(r => `
+      <tr class="border-b border-slate-800">
+        <td class="px-3 py-2">${coverCell(r)}</td>
+        <td class="px-3 py-2">${escapeHtml(r.make)}</td>
+        <td class="px-3 py-2">${escapeHtml(r.model)}</td>
+        <td class="px-3 py-2"><button onclick="openSerialModal('${r.id}')" class="text-cyan-300 hover:text-cyan-200 underline">${escapeHtml(r.serialNumber)}</button></td>
+        <td class="px-3 py-2">${escapeHtml(r.action)}</td>
+        <td class="px-3 py-2">${escapeHtml(r.caliber)}</td>
+        <td class="px-3 py-2">${escapeHtml(r.placeOfPurchase)}</td>
+        <td class="px-3 py-2">${escapeHtml(r.purchaseDate || '')}</td>
+        <td class="px-3 py-2">${r.cost ? `$${Number(r.cost).toFixed(2)}` : ''}</td>
+        <td class="px-3 py-2"><div class="flex gap-2"><button onclick="editRecord('${r.id}')" class="px-2 py-1 rounded bg-amber-700">Edit</button><button onclick="deleteRecord('${r.id}')" class="px-2 py-1 rounded bg-rose-700">Delete</button></div></td>
+      </tr>`).join('') : '<tr><td colspan="10" class="px-3 py-6 text-slate-400">No records yet.</td></tr>'}
+    </tbody>
+  </table>`;
+}
+
+// First picture of a record, shown at the start of its table row like a book cover.
+function coverCell(r) {
+  const img = (r.images || [])[0];
+  if (img) {
+    return `<button onclick="openSerialModal('${r.id}')" title="View pictures" class="block w-24 h-16 rounded-lg overflow-hidden border border-slate-700 bg-slate-800 hover:border-cyan-400"><img src="${img.src}" alt="${escapeHtml(r.make)} ${escapeHtml(r.model)}" class="w-full h-full object-cover" /></button>`;
+  }
+  const label = collectionView.readOnly ? 'No picture' : '+ Picture';
+  return `<button onclick="openSerialModal('${r.id}')" title="Add a picture" class="w-24 h-16 rounded-lg border border-dashed border-slate-600 bg-slate-800/50 text-xs text-slate-400 hover:text-white hover:border-cyan-400">${label}</button>`;
+}
+
+function openSerialModal(id) { activeSerialId = id; const item = boomData.find(r => r.id === id); if (!item) return; serialModalTitle.textContent = item.serialNumber; serialModal.classList.remove('hidden'); renderSerialImages(); }
+function closeSerialModal() { serialModal.classList.add('hidden'); activeSerialId = null; }
+
+function addSerialImage(event) {
+  const file = event.target.files?.[0];
+  if (!file || !activeSerialId) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const idx = boomData.findIndex(r => r.id === activeSerialId);
+    if (idx < 0) return;
+    boomData[idx].images = boomData[idx].images || [];
+    boomData[idx].images.push({ id: uid(), name: file.name, src: reader.result });
+    saveData(); renderSerialImages(); renderTable();
+  };
+  reader.readAsDataURL(file);
+  event.target.value = '';
+}
+
+function removeSerialImage(imgId) {
+  const idx = boomData.findIndex(r => r.id === activeSerialId);
+  if (idx < 0) return;
+  boomData[idx].images = (boomData[idx].images || []).filter(i => i.id !== imgId);
+  saveData(); renderSerialImages(); renderTable();
+}
+
+function renderSerialImages() {
+  const item = boomData.find(r => r.id === activeSerialId);
+  const imgs = item?.images || [];
+  serialImageGrid.innerHTML = imgs.length ? imgs.map(img => `
+    <article class="rounded-xl border border-slate-700 bg-slate-800/60 p-3">
+      <img src="${img.src}" alt="${escapeHtml(img.name)}" class="w-full h-40 object-cover rounded-lg mb-2" />
+      <div class="flex items-center justify-between gap-2"><p class="text-xs text-slate-300 truncate">${escapeHtml(img.name)}</p><button onclick="removeSerialImage('${img.id}')" class="text-xs px-2 py-1 rounded bg-rose-700">Remove</button></div>
+    </article>`).join('') : '<p class="text-slate-400">No images yet for this serial number.</p>';
+}
+
+function updateStats() {
+  const total = boomData.length;
+  const images = boomData.reduce((acc, r) => acc + (r.images?.length || 0), 0);
+  stats.textContent = `${total} total records • ${images} serial images`;
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+}
+
+updateStats();
+renderTable();
+</script>
+</body>
+</html>

@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vehicles · Hoard</title>
+  <link rel="stylesheet" href="tailwind.css">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="icon" href="icon-512.png">
+    <meta name="theme-color" content="#020617">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Hoard">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <script src="webapp.js"></script>
+  <script src="collector-store.js"></script>
+  <script src="hoard-cloud.js"></script>
+  <script src="user-guide.js"></script>
+  <script src="phone.js"></script>
+  <script>CollectorStore.guardCollection('vehicles');</script>
+  <style>
+    .clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .collector-read-only [data-edit] { display: none !important; }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-white min-h-screen">
+<div class="min-h-screen flex">
+  <aside data-sidebar class="w-72 shrink-0 border-r border-slate-800 bg-slate-900/80 p-6">
+    <button onclick="window.location.href='index (1).html'" class="mb-6 text-slate-300 hover:text-white text-sm">← Back to all collections</button>
+    <h1 class="text-3xl font-black mb-2 bg-gradient-to-r from-sky-400 to-indigo-300 bg-clip-text text-transparent">Vehicles</h1>
+    <p class="text-slate-400 text-sm mb-6">Cars, trucks, ATVs, UTVs, mowers, tractors and machines: parts, maintenance records, mods and receipts.</p>
+    <nav class="space-y-2" id="sidebarNav">
+      <button data-view="list" onclick="setView('list')" class="w-full text-left px-4 py-3 rounded-xl">🚗 My Vehicles</button>
+      <button data-view="log" onclick="setView('log')" class="w-full text-left px-4 py-3 rounded-xl">🧾 Maintenance Log</button>
+      <button data-view="mods" onclick="setView('mods')" class="w-full text-left px-4 py-3 rounded-xl">🔩 Mods</button>
+      <button data-view="due" onclick="setView('due')" class="w-full text-left px-4 py-3 rounded-xl">📅 Coming Up</button>
+      <button data-view="add" data-edit onclick="setView('add')" class="w-full text-left px-4 py-3 rounded-xl">➕ Add a Vehicle</button>
+    </nav>
+    <div class="mt-6 rounded-xl border border-slate-700 bg-slate-800/50 p-4 text-sm text-slate-300 space-y-1" id="stats"></div>
+    <button type="button" onclick="openGuide()" class="mt-6 w-full flex items-center gap-3 px-4 py-3 rounded-lg border border-slate-700/70 text-slate-300 hover:text-white hover:bg-slate-800/60 transition-colors"><span class="w-5 h-5 flex items-center justify-center rounded-full border border-current text-xs font-bold">?</span><span class="font-medium">User guide</span></button>
+    <button type="button" onclick="HoardGuide.openSupport()" class="mt-2 w-full flex items-center gap-3 px-4 py-3 rounded-lg border border-slate-700/70 text-slate-300 hover:text-white hover:bg-slate-800/60 transition-colors"><span class="w-5 h-5 flex items-center justify-center rounded-full border border-current text-[10px] font-bold">✉</span><span class="font-medium">Support</span></button>
+  </aside>
+
+  <main class="flex-1 min-w-0 p-6 md:p-8 lg:p-10">
+    <div class="max-w-[2400px] mx-auto" id="page"></div>
+  </main>
+</div>
+
+<!-- Add / edit a maintenance record or a mod -->
+<div id="recModal" class="hidden fixed inset-0 z-50 bg-black/75 p-4 overflow-y-auto" onclick="if (event.target === this) cancelRecord()">
+  <div class="w-full max-w-4xl mx-auto my-6 rounded-2xl border border-slate-700 bg-slate-900 p-5" id="recModalBody"></div>
+</div>
+
+<!-- Camera for receipts and vehicle pictures -->
+<div id="cameraModal" class="hidden fixed inset-0 z-[70] bg-black/85 p-4 flex items-center justify-center">
+  <div class="w-full max-w-3xl rounded-2xl border border-slate-700 bg-slate-900 p-5">
+    <div class="flex items-center justify-between mb-3"><h3 class="text-xl font-bold" id="cameraTitle">Take a picture</h3><button onclick="closeCamera()" class="text-2xl leading-none">✕</button></div>
+    <video id="cameraVideo" autoplay playsinline class="w-full rounded-xl bg-black max-h-[65vh]"></video>
+    <p id="cameraMsg" class="text-sm text-slate-400 mt-2"></p>
+    <div class="flex gap-2 mt-3">
+      <button onclick="snapCamera()" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 font-semibold">📷 Take picture</button>
+      <button onclick="closeCamera()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Picture / receipt viewer -->
+<div id="viewerModal" class="hidden fixed inset-0 z-[80] bg-black/90 p-4 flex items-center justify-center" onclick="if (event.target === this) closeViewer()">
+  <div class="relative max-w-5xl w-full" id="viewerBody"></div>
+</div>
+
+<div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] px-4 py-2 rounded-xl bg-emerald-700 text-white shadow-lg text-sm"></div>
+
+<script>
+// Saved per user in the shared store (collector-store.js) under 'vehicles':
+//   { vehicles: [vehicle], closedShelves: ['road', 'mow', ...] }   // closedShelves = My Vehicles groups the user closed
+//   vehicle = { id, added, type, year, make, model, trim, nickname, color, vin, plate, plateState, regRenews, insurance,
+//               meter, unit: 'miles'|'km'|'hours'|'none', purchased, place, paid, notes,
+//               photos: [file], specs: { [specKey]: text }, extraSpecs: [{ id, label, value }],
+//               maintenance: [{ id, date, meter, kind, title, doneBy, parts, cost, notes, nextDate, nextMeter, receipts: [file] }],
+//               mods: [{ id, date, meter, title, brand, partNo, place, cost, doneBy, notes, receipts: [file] }] }
+//   file = { id, name, type: 'image'|'pdf', added }
+// The pictures and PDFs themselves are NOT in the store: they're Blobs in IndexedDB 'hoard-vehicle-files'
+// (localStorage only holds about 5 MB for all of Hoard, and a maintenance log collects a lot of receipts).
+// ?sharedFrom= opens a shared collection read-only (its pictures stay on the owner's PC).
+const view = CollectorStore.getViewContext('vehicles');
+CollectorStore.markReadOnly(view);
+const RO = view.readOnly;
+let data = CollectorStore.loadCollection('vehicles', view.ownerId);
+if (!Array.isArray(data.vehicles)) data.vehicles = [];
+if (!Array.isArray(data.closedShelves)) data.closedShelves = [];
+data.vehicles.forEach(fixVehicle);
+
+function fixVehicle(v) {
+  ['photos', 'extraSpecs', 'maintenance', 'mods'].forEach(k => { if (!Array.isArray(v[k])) v[k] = []; });
+  if (!v.specs || typeof v.specs !== 'object' || Array.isArray(v.specs)) v.specs = {};
+  v.maintenance.forEach(r => { if (!Array.isArray(r.receipts)) r.receipts = []; });
+  v.mods.forEach(r => { if (!Array.isArray(r.receipts)) r.receipts = []; });
+  return v;
+}
+
+// ---- Kinds of vehicle (Bob's list: cars/trucks, ATVs, UTVs, mowers, tractors, heavy machinery, and more) ----
+const TYPES = [
+  { key: 'car', label: 'Car', icon: '🚗', shelf: 'road', unit: 'miles' },
+  { key: 'truck', label: 'Truck', icon: '🛻', shelf: 'road', unit: 'miles' },
+  { key: 'suv', label: 'SUV / Van', icon: '🚙', shelf: 'road', unit: 'miles' },
+  { key: 'motorcycle', label: 'Motorcycle', icon: '🏍️', shelf: 'road', unit: 'miles' },
+  { key: 'atv', label: 'ATV', icon: '🛞', shelf: 'off', unit: 'miles' },
+  { key: 'utv', label: 'UTV / Side-by-side', icon: '🏁', shelf: 'off', unit: 'miles' },
+  { key: 'mower', label: 'Lawn mower', icon: '🌱', shelf: 'mow', unit: 'hours' },
+  { key: 'tractor', label: 'Tractor', icon: '🚜', shelf: 'mow', unit: 'hours' },
+  { key: 'heavy', label: 'Heavy machinery', icon: '🏗️', shelf: 'heavy', unit: 'hours' },
+  { key: 'trailer', label: 'Trailer', icon: '🚚', shelf: 'other', unit: 'none' },
+  { key: 'boat', label: 'Boat / PWC', icon: '🚤', shelf: 'other', unit: 'hours' },
+  { key: 'other', label: 'Other', icon: '⚙️', shelf: 'other', unit: 'miles' }
+];
+const TYPE = Object.fromEntries(TYPES.map(t => [t.key, t]));
+const SHELVES = [['road', 'Cars & trucks'], ['off', 'ATVs & UTVs'], ['mow', 'Mowers & tractors'], ['heavy', 'Heavy machinery'], ['other', 'Trailers & other']];
+const UNITS = [['miles', 'Miles'], ['km', 'Kilometers'], ['hours', 'Hours'], ['none', 'No meter']];
+const UNIT_SHORT = { miles: 'mi', km: 'km', hours: 'hrs', none: '' };
+
+// Parts & specs: [key, label, hint, the kinds it shows for ('all' or a list)]. A filled-in line always shows.
+const ROAD = ['car', 'truck', 'suv'];
+const SPECS = [
+  ['oil', 'Engine oil', 'e.g. 5W-30 full synthetic', 'all'],
+  ['oilQty', 'Oil capacity', 'e.g. 6 qt with filter', 'all'],
+  ['oilFilter', 'Oil filter', 'e.g. Motorcraft FL-500S', 'all'],
+  ['airFilter', 'Air filter', 'part number', 'all'],
+  ['fuelFilter', 'Fuel filter', 'part number', 'all'],
+  ['cabinFilter', 'Cabin air filter', 'part number', [...ROAD, 'utv', 'tractor', 'heavy']],
+  ['plugs', 'Spark plugs', 'e.g. NGK BKR5E, gap .032"', 'all'],
+  ['fuel', 'Fuel', 'e.g. 87 octane, diesel, 50:1 mix', 'all'],
+  ['tires', 'Tire size', 'e.g. 275/65R18', 'all'],
+  ['tiresRear', 'Rear tire size (if different)', 'e.g. 25x10-12', ['motorcycle', 'atv', 'utv', 'mower', 'tractor', 'heavy']],
+  ['tirePsi', 'Tire pressure', 'e.g. 35 psi front / 38 rear', 'all'],
+  ['battery', 'Battery', 'e.g. Group 65, 750 CCA', 'all'],
+  ['wipers', 'Wiper blades', 'e.g. 22" driver, 20" passenger', [...ROAD, 'utv', 'tractor', 'heavy']],
+  ['bulbs', 'Headlight bulbs', 'e.g. H11 low, 9005 high', [...ROAD, 'motorcycle', 'atv', 'utv']],
+  ['trans', 'Transmission fluid', 'e.g. Mercon LV, 13 qt', 'all'],
+  ['gearOil', 'Gear oil / differentials', 'e.g. 75W-90 front and rear', ['truck', 'suv', 'atv', 'utv', 'tractor', 'heavy', 'boat']],
+  ['coolant', 'Coolant', 'e.g. Motorcraft Orange', 'all'],
+  ['brake', 'Brake fluid', 'e.g. DOT 3', [...ROAD, 'motorcycle', 'atv', 'utv', 'trailer']],
+  ['hydraulic', 'Hydraulic fluid', 'e.g. John Deere Hy-Gard', ['utv', 'mower', 'tractor', 'heavy']],
+  ['hydFilter', 'Hydraulic filter', 'part number', ['mower', 'tractor', 'heavy']],
+  ['blades', 'Mower blades', 'part number, how many', ['mower', 'tractor']],
+  ['deckBelt', 'Deck belt', 'part number', ['mower', 'tractor']],
+  ['driveBelt', 'Drive belt', 'part number', ['mower', 'atv', 'utv', 'other']],
+  ['grease', 'Grease', 'e.g. lithium EP2, every 10 hours', ['utv', 'mower', 'tractor', 'heavy', 'trailer']],
+  ['bearings', 'Wheel bearings', 'part number', ['trailer', 'boat']],
+  ['hitch', 'Hitch / ball size', 'e.g. 2 5/16" ball, 7-pin plug', ['truck', 'suv', 'trailer', 'tractor', 'utv']]
+];
+
+const MAINT_KINDS = ['Oil change', 'Tire rotation', 'New tires', 'Brakes', 'Air filter', 'Fuel filter', 'Cabin air filter', 'Spark plugs', 'Battery',
+  'Transmission service', 'Coolant', 'Hydraulic service', 'Grease / lube', 'Belts', 'Blades sharpened or replaced', 'Inspection', 'Registration',
+  'Repair', 'Wash / detail', 'Other'];
+
+const state = {
+  view: 'list', vid: null, tab: 'overview',
+  listQ: '', logQ: '', logVid: '', logKind: '', modsQ: '', modsVid: '',
+  allSpecs: false,
+  rec: null,          // the record being added or edited: { kind: 'maint'|'mod', vid, id, draft, addedFiles, removedFiles }
+  camera: null        // { to: 'receipt' } or { to: 'photo', vid }
+};
+
+function uid(p) { return `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`; }
+function esc(v) { return String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;'); }
+function money(n) { return '$' + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function today() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function fmtDate(s) { if (!s) return ''; const d = new Date(`${s}T12:00:00`); return isNaN(d) ? s : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); }
+function num(v) { const n = Number(String(v ?? '').replace(/[^0-9.]/g, '')); return Number.isFinite(n) && String(v ?? '').trim() !== '' ? n : null; }
+function save() {
+  if (RO) return false;
+  const ok = CollectorStore.saveCollection('vehicles', data, view.ownerId);
+  renderStats();
+  return ok;
+}
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.add('hidden'), 2500);
+}
+let debounceTimer = null;
+function debounce(fn) { clearTimeout(debounceTimer); debounceTimer = setTimeout(fn, 150); }
+function plural(n, one, many) { return `${Number(n).toLocaleString()} ${n === 1 ? one : many}`; }
+function searchWords(q) { return String(q || '').toLowerCase().split(/\s+/).filter(Boolean); }
+
+// ---- Vehicles ----
+function vehicle(id) { return data.vehicles.find(v => v.id === id) || null; }
+function typeOf(v) { return TYPE[v.type] || TYPE.other; }
+function vName(v) { return v.nickname || [v.year, v.make, v.model].filter(Boolean).join(' ') || typeOf(v).label; }
+function vSub(v) { return v.nickname ? [v.year, v.make, v.model, v.trim].filter(Boolean).join(' ') : (v.trim || ''); }
+function unitOf(v) { return v.unit || typeOf(v).unit; }
+function fmtMeter(n, v) {
+  if (n === '' || n == null || unitOf(v) === 'none') return '';
+  const x = num(n);
+  return x == null ? String(n) : `${x.toLocaleString()} ${UNIT_SHORT[unitOf(v)]}`;
+}
+function vText(v) {
+  return [vName(v), vSub(v), typeOf(v).label, v.color, v.vin, v.plate, v.plateState, v.notes, v.place, ...Object.values(v.specs), ...v.extraSpecs.map(s => `${s.label} ${s.value}`)].join(' ').toLowerCase();
+}
+function sortByDate(list) { return [...list].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (num(b.meter) || 0) - (num(a.meter) || 0)); }
+function lastService(v) { return sortByDate(v.maintenance)[0] || null; }
+function spent(list) { return list.reduce((s, r) => s + (num(r.cost) || 0), 0); }
+// A new record with a higher reading moves the vehicle's miles / hours forward.
+function bumpMeter(v, meter) { const m = num(meter); if (m != null && m > (num(v.meter) || 0)) v.meter = String(m); }
+
+// ---- Pictures and PDFs: Blobs in IndexedDB ----
+const Files = {
+  dbp: null,
+  urls: new Map(),
+  db() {
+    if (!this.dbp) this.dbp = new Promise((resolve, reject) => {
+      const req = indexedDB.open('hoard-vehicle-files', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('files');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return this.dbp;
+  },
+  async run(mode, fn) {
+    const db = await this.db();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('files', mode);
+      const r = fn(tx.objectStore('files'));
+      tx.oncomplete = () => resolve(r?.result);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Could not save the file.'));
+    });
+  },
+  put(id, blob) { return this.run('readwrite', s => s.put(blob, id)); },
+  async get(id) {
+    if (this.urls.has(id)) return this.urls.get(id);
+    const blob = await this.run('readonly', s => s.get(id)).catch(() => null);
+    const url = blob ? URL.createObjectURL(blob) : null;
+    if (url) this.urls.set(id, url);
+    return url;
+  },
+  async del(ids) {
+    const list = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
+    if (!list.length) return;
+    list.forEach(id => { if (this.urls.has(id)) { URL.revokeObjectURL(this.urls.get(id)); this.urls.delete(id); } });
+    await this.run('readwrite', s => { list.forEach(id => s.delete(id)); }).catch(e => console.warn('Could not delete files', e));
+  }
+};
+// Fill every <img data-file="id"> on the page from IndexedDB.
+function fillPictures() {
+  document.querySelectorAll('img[data-file]:not([data-done])').forEach(async img => {
+    img.dataset.done = '1';
+    const url = await Files.get(img.dataset.file);
+    if (url) { img.src = url; return; }
+    const box = document.createElement('div');
+    box.className = img.className + ' flex flex-col items-center justify-center text-center text-[10px] text-slate-500 bg-slate-800';
+    box.innerHTML = `<span class="text-2xl">🖼️</span>${RO ? "On the owner's PC" : 'Picture missing'}`;
+    img.replaceWith(box);
+  });
+}
+
+// Pictures are shrunk (longest side 1600 px, JPEG) so a phone photo doesn't take 5 MB.
+function shrinkImage(src, maxSide = 1600, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = typeof src === 'string' ? src : URL.createObjectURL(src);
+    img.onload = () => {
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      if (typeof src !== 'string') URL.revokeObjectURL(url);
+      cv.toBlob(b => b ? resolve(b) : reject(new Error('That picture could not be read.')), 'image/jpeg', quality);
+    };
+    img.onerror = () => reject(new Error('That picture could not be read.'));
+    img.src = url;
+  });
+}
+const MAX_PDF = 25 * 1024 * 1024;
+// Saves picked files to IndexedDB; returns the file records to keep in the store.
+async function storeFiles(fileList, prefix) {
+  const out = [];
+  for (const f of fileList) {
+    try {
+      const pdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+      if (pdf && f.size > MAX_PDF) { alert(`${f.name} is over 25 MB, too big to keep.`); continue; }
+      if (!pdf && !/^image\//.test(f.type) && !/\.(jpe?g|png|gif|webp|bmp|heic)$/i.test(f.name)) { alert(`${f.name} isn't a picture or a PDF.`); continue; }
+      const blob = pdf ? f : await shrinkImage(f);
+      const rec = { id: uid(prefix), name: f.name, type: pdf ? 'pdf' : 'image', added: new Date().toISOString() };
+      await Files.put(rec.id, blob);
+      out.push(rec);
+    } catch (e) { alert(`${f.name}: ${e.message || e}`); }
+  }
+  return out;
+}
+function thumbHtml(file, cls) {
+  return file.type === 'pdf'
+    ? `<div class="${cls} flex flex-col items-center justify-center text-3xl bg-slate-900">📄<span class="text-[10px] text-slate-400 mt-1">PDF</span></div>`
+    : `<img data-file="${esc(file.id)}" alt="" class="${cls} object-cover" />`;
+}
+async function viewFile(id, name, type) {
+  const url = await Files.get(id);
+  const body = document.getElementById('viewerBody');
+  const fname = (name || 'file').replace(/\.[^.]+$/, '') + (type === 'pdf' ? '.pdf' : '.jpg');
+  body.innerHTML = `
+    <button onclick="closeViewer()" class="absolute -top-2 right-0 w-10 h-10 rounded-full bg-slate-800 hover:bg-slate-700 text-2xl leading-none z-10">✕</button>
+    ${!url ? `<div class="rounded-2xl bg-slate-900 border border-slate-700 p-8 text-center text-slate-300">${RO ? "This file is on the owner's PC; it isn't shared." : 'This file is missing on this PC.'}</div>`
+      : type === 'pdf'
+      ? `<div class="rounded-2xl bg-slate-900 border border-slate-700 p-8 text-center"><div class="text-6xl mb-3">📄</div><div class="mb-4">${esc(name)}</div><a href="${url}" download="${esc(fname)}" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 font-semibold">Save a copy of the PDF</a></div>`
+      : `<img src="${url}" alt="" class="max-h-[85vh] mx-auto rounded-xl" /><div class="text-center mt-2"><a href="${url}" download="${esc(fname)}" class="text-sm text-slate-300 underline">Save a copy</a></div>`}`;
+  document.getElementById('viewerModal').classList.remove('hidden');
+}
+function closeViewer() { document.getElementById('viewerModal').classList.add('hidden'); }
+
+// ---- Camera (webcam on a PC, the back camera on a phone or tablet) ----
+let cameraStream = null;
+async function openCamera(to, vid) {
+  state.camera = { to, vid };
+  document.getElementById('cameraTitle').textContent = to === 'photo' ? 'Take a picture of the vehicle' : 'Take a picture of the receipt';
+  const msg = document.getElementById('cameraMsg');
+  msg.textContent = 'Starting the camera…';
+  document.getElementById('cameraModal').classList.remove('hidden');
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    document.getElementById('cameraVideo').srcObject = cameraStream;
+    msg.textContent = to === 'photo' ? 'Point the camera at it, then click Take picture.' : 'Hold the receipt flat in front of the camera, then click Take picture.';
+  } catch (e) {
+    msg.textContent = "No camera was found (or another app is using it). Use 📎 Add file with a photo from your phone or a scan instead.";
+  }
+}
+function closeCamera() {
+  if (cameraStream) cameraStream.getTracks().forEach(t => t.stop());
+  cameraStream = null;
+  document.getElementById('cameraVideo').srcObject = null;
+  document.getElementById('cameraModal').classList.add('hidden');
+}
+async function snapCamera() {
+  const v = document.getElementById('cameraVideo');
+  if (!cameraStream || !v.videoWidth) return;
+  const cv = document.createElement('canvas');
+  cv.width = v.videoWidth; cv.height = v.videoHeight;
+  cv.getContext('2d').drawImage(v, 0, 0);
+  const target = state.camera || {};
+  closeCamera();
+  const blob = await shrinkImage(cv.toDataURL('image/jpeg', 0.92));
+  const rec = { id: uid(target.to === 'photo' ? 'vp' : 'rc'), name: `${target.to === 'photo' ? 'Picture' : 'Receipt'} ${new Date().toLocaleDateString()}`, type: 'image', added: new Date().toISOString() };
+  try { await Files.put(rec.id, blob); } catch (e) { alert(`The picture couldn't be saved: ${e.message || e}`); return; }
+  if (target.to === 'photo') {
+    const veh = vehicle(target.vid);
+    if (!veh) return;
+    veh.photos.push(rec);
+    save(); render();
+  } else if (state.rec) {
+    state.rec.draft.receipts.push(rec);
+    state.rec.addedFiles.push(rec.id);
+    renderRecModal();
+  }
+  toast('Picture saved.');
+}
+
+// ---- Sidebar stats ----
+function renderStats() {
+  const vs = data.vehicles;
+  const maint = vs.reduce((n, v) => n + v.maintenance.length, 0);
+  const mods = vs.reduce((n, v) => n + v.mods.length, 0);
+  const receipts = vs.reduce((n, v) => n + [...v.maintenance, ...v.mods].reduce((a, r) => a + r.receipts.length, 0), 0);
+  const due = dueItems().filter(d => d.status !== 'later').length;
+  document.getElementById('stats').innerHTML = `
+    <div class="font-semibold text-white mb-1">My Vehicles</div>
+    <div>${plural(vs.length, 'vehicle', 'vehicles')}</div>
+    <div>${plural(maint, 'maintenance record', 'maintenance records')}</div>
+    <div>${plural(mods, 'mod', 'mods')}</div>
+    <div>${plural(receipts, 'receipt', 'receipts')} saved</div>
+    <div>Spent on upkeep: <span class="text-emerald-300 font-semibold">${money(vs.reduce((s, v) => s + spent(v.maintenance), 0))}</span></div>
+    <div>Spent on mods: <span class="text-emerald-300 font-semibold">${money(vs.reduce((s, v) => s + spent(v.mods), 0))}</span></div>
+    ${due ? `<button onclick="setView('due')" class="mt-1 text-amber-300 hover:text-amber-200 underline text-left">${due} due soon or overdue</button>` : ''}`;
+}
+
+// ---- Views ----
+function setView(v, vid) {
+  state.view = v;
+  if (vid !== undefined) state.vid = vid;
+  const navKey = v === 'vehicle' ? 'list' : v;
+  document.querySelectorAll('#sidebarNav button').forEach(b => {
+    const on = b.dataset.view === navKey;
+    b.classList.toggle('bg-sky-600/20', on); b.classList.toggle('border', on); b.classList.toggle('border-sky-500/40', on);
+    b.classList.toggle('hover:bg-slate-800', !on);
+  });
+  render();
+  window.scrollTo(0, 0);
+}
+function openVehicle(id, tab) { state.tab = tab || 'overview'; setView('vehicle', id); }
+function render() {
+  const page = document.getElementById('page');
+  if (state.view === 'vehicle' && !vehicle(state.vid)) state.view = 'list';
+  if (state.view === 'list') { page.innerHTML = renderList(); renderListResults(); }
+  else if (state.view === 'vehicle') page.innerHTML = renderVehicle();
+  else if (state.view === 'log') { page.innerHTML = renderLog(); renderLogResults(); }
+  else if (state.view === 'mods') { page.innerHTML = renderModsPage(); renderModsResults(); }
+  else if (state.view === 'due') page.innerHTML = renderDue();
+  else page.innerHTML = renderAdd();
+  fillPictures();
+}
+
+const INPUT = 'px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm';
+const SELECT = 'px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 text-sm';
+const GRID = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 min-[1900px]:grid-cols-6 min-[2200px]:grid-cols-7 gap-4';
+function options(list, cur, all) {
+  return (all != null ? `<option value="">${esc(all)}</option>` : '') + list.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('');
+}
+function empty(icon, html) { return `<div class="rounded-2xl border border-slate-700 bg-slate-900/60 p-8 text-center text-slate-300"><div class="text-4xl mb-2">${icon}</div>${html}</div>`; }
+
+// ---- My Vehicles ----
+function renderList() {
+  return `
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div><h2 class="text-3xl font-black">My Vehicles</h2><p class="text-slate-400 text-sm">Click a vehicle for its details, parts, maintenance records and mods.</p></div>
+        <button data-edit onclick="setView('add')" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 font-semibold">+ Add a vehicle</button>
+      </div>
+      <input value="${esc(state.listQ)}" oninput="state.listQ=this.value; debounce(renderListResults)" placeholder="Search name, make, model, VIN, plate, part numbers..." class="${INPUT} max-w-2xl" />
+      <div id="listResults"></div>
+    </div>`;
+}
+function isClosed(key) { return data.closedShelves.includes(key); }
+function toggleShelf(key) {
+  data.closedShelves = isClosed(key) ? data.closedShelves.filter(k => k !== key) : [...data.closedShelves, key];
+  if (!RO) save();   // in a shared view it only lasts for this visit
+  renderListResults();
+}
+function renderListResults() {
+  const box = document.getElementById('listResults');
+  if (!box) return;
+  if (!data.vehicles.length) {
+    box.innerHTML = empty('🚗', RO ? 'No vehicles here yet.' : `No vehicles yet. Click <button onclick="setView('add')" class="underline text-sky-300">+ Add a vehicle</button> to put in your first car, truck, mower or machine.`);
+    return;
+  }
+  const words = searchWords(state.listQ);
+  const list = data.vehicles.filter(v => words.every(w => vText(v).includes(w)))
+    .sort((a, b) => vName(a).localeCompare(vName(b), undefined, { numeric: true }));
+  if (!list.length) { box.innerHTML = '<p class="text-slate-400">Nothing matches.</p>'; return; }
+  box.innerHTML = SHELVES.map(([key, label]) => {
+    const l = list.filter(v => typeOf(v).shelf === key);
+    if (!l.length) return '';
+    const closed = !words.length && isClosed(key);
+    const cost = l.reduce((s, v) => s + spent(v.maintenance), 0);
+    return `<section class="mb-4 rounded-2xl border border-slate-700 bg-slate-900/40">
+      <button onclick="toggleShelf('${key}')" class="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-slate-800/50 rounded-2xl">
+        <span class="text-slate-400 w-4">${closed ? '▸' : '▾'}</span>
+        <span class="text-xl font-black">${label}</span>
+        <span class="text-sm text-slate-400">${l.length} vehicle${l.length === 1 ? '' : 's'}${cost ? ` · ${money(cost)} on upkeep` : ''}</span>
+      </button>
+      ${closed ? '' : `<div class="px-4 pb-4"><div class="${GRID}">${l.map(vehicleTile).join('')}</div></div>`}
+    </section>`;
+  }).join('');
+  fillPictures();
+}
+function vehiclePicture(v, cls) {
+  const p = v.photos[0];
+  return p ? `<div class="${cls} rounded-lg overflow-hidden bg-slate-800">${thumbHtml(p, 'w-full h-full')}</div>`
+    : `<div class="${cls} rounded-lg bg-slate-800 flex items-center justify-center text-5xl">${typeOf(v).icon}</div>`;
+}
+function vehicleTile(v) {
+  const last = lastService(v);
+  const due = dueItems([v]).filter(d => d.status !== 'later');
+  const overdue = due.some(d => d.status === 'overdue');
+  return `
+    <button onclick="openVehicle('${esc(v.id)}')" class="text-left flex flex-col rounded-2xl border ${overdue ? 'border-rose-500/60' : due.length ? 'border-amber-500/60' : 'border-slate-700'} bg-slate-900/70 p-3 hover:border-sky-400/70 transition-colors">
+      ${vehiclePicture(v, 'h-40')}
+      <div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+        <span class="px-1.5 py-0.5 rounded bg-slate-800 border border-sky-500/40 text-sky-200 font-semibold">${typeOf(v).icon} ${esc(typeOf(v).label)}</span>
+        ${v.plate ? `<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-900 font-mono font-bold">${esc(v.plate)}</span>` : ''}
+      </div>
+      <div class="mt-1 text-lg font-bold leading-snug clamp-2">${esc(vName(v))}</div>
+      ${vSub(v) ? `<div class="text-sm text-slate-400 clamp-2">${esc(vSub(v))}</div>` : ''}
+      <div class="mt-auto pt-2 text-xs text-slate-400 space-y-0.5">
+        ${fmtMeter(v.meter, v) ? `<div>${esc(fmtMeter(v.meter, v))}</div>` : ''}
+        <div>${last ? `Last service ${esc(fmtDate(last.date))}${last.title || last.kind ? `: ${esc(last.title || last.kind)}` : ''}` : 'No maintenance logged yet'}</div>
+        <div>${plural(v.maintenance.length, 'record', 'records')} · ${plural(v.mods.length, 'mod', 'mods')}</div>
+        ${due.length ? `<div class="${overdue ? 'text-rose-300' : 'text-amber-300'} font-semibold">${overdue ? '⚠ Overdue' : '⏰ Due soon'}: ${esc(due.map(d => d.what).join(', '))}</div>` : ''}
+      </div>
+    </button>`;
+}
+
+// ---- Add a vehicle ----
+function renderAdd() {
+  if (RO) return empty('🔒', 'This is a read-only view.');
+  return `
+    <div class="flex flex-col gap-4 max-w-5xl">
+      <div><h2 class="text-3xl font-black">Add a Vehicle</h2><p class="text-slate-400 text-sm">Pick what kind it is and fill in what you know; everything can be changed later. Parts, maintenance and mods go in after you add it.</p></div>
+      <form onsubmit="addVehicle(event)" class="rounded-2xl border border-sky-500/40 bg-slate-900/70 p-4 space-y-4">
+        <div>
+          <div class="text-sm text-slate-300 mb-2 font-semibold">What kind?</div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">${TYPES.map((t, i) => `
+            <label class="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-700 bg-slate-800/60 cursor-pointer hover:border-sky-400 has-[:checked]:border-sky-400 has-[:checked]:bg-sky-900/40">
+              <input type="radio" name="type" value="${t.key}" ${i === 0 ? 'checked' : ''} /> <span>${t.icon} ${esc(t.label)}</span></label>`).join('')}</div>
+        </div>
+        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <input name="year" inputmode="numeric" placeholder="Year (e.g. 2019)" class="${INPUT}" />
+          <input name="make" placeholder="Make (e.g. Ford, Polaris, John Deere)" class="${INPUT}" />
+          <input name="model" placeholder="Model (e.g. F-150, RZR XP 1000)" class="${INPUT}" />
+          <input name="nickname" placeholder="Nickname (optional)" class="${INPUT}" />
+          <input name="vin" placeholder="VIN / serial number" class="${INPUT} font-mono lg:col-span-2" />
+          <input name="plate" placeholder="Plate number" class="${INPUT} font-mono" />
+          <input name="meter" inputmode="numeric" placeholder="Miles / hours now" class="${INPUT}" />
+        </div>
+        <button class="px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 font-semibold">Add vehicle</button>
+      </form>
+    </div>`;
+}
+function addVehicle(ev) {
+  ev.preventDefault();
+  const f = ev.target;
+  const type = f.type.value || 'car';
+  const v = fixVehicle({
+    id: uid('veh'), added: today(), type,
+    year: f.year.value.trim(), make: f.make.value.trim(), model: f.model.value.trim(), nickname: f.nickname.value.trim(),
+    vin: f.vin.value.trim().toUpperCase(), plate: f.plate.value.trim().toUpperCase(), meter: f.meter.value.trim(), unit: TYPE[type].unit,
+    trim: '', color: '', plateState: '', regRenews: '', insurance: '', purchased: '', place: '', paid: '', notes: ''
+  });
+  data.vehicles.push(v);
+  if (!save()) { data.vehicles.pop(); return; }
+  toast(`Added ${vName(v)}.`);
+  openVehicle(v.id);
+}
+
+// ---- One vehicle ----
+const TABS = [['overview', 'Details'], ['specs', 'Parts & Specs'], ['maint', 'Maintenance'], ['mods', 'Mods']];
+function setTab(t) { state.tab = t; render(); }
+function renderVehicle() {
+  const v = vehicle(state.vid);
+  const t = typeOf(v);
+  return `
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-wrap items-start gap-4">
+        <button onclick="setView('list')" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm">← My Vehicles</button>
+        <div class="w-28 shrink-0">${vehiclePicture(v, 'h-20')}</div>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2 text-xs"><span class="px-1.5 py-0.5 rounded bg-slate-800 border border-sky-500/40 text-sky-200 font-semibold">${t.icon} ${esc(t.label)}</span>${v.plate ? `<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-900 font-mono font-bold">${esc(v.plate)}</span>` : ''}${v.vin ? `<span class="font-mono text-slate-400">${esc(v.vin)}</span>` : ''}</div>
+          <h2 class="text-3xl font-black leading-tight">${esc(vName(v))}</h2>
+          <div class="text-slate-400 text-sm">${esc([vSub(v), fmtMeter(v.meter, v)].filter(Boolean).join(' · '))}</div>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-2 border-b border-slate-800 pb-2">
+        ${TABS.map(([k, l]) => `<button onclick="setTab('${k}')" class="px-4 py-2 rounded-lg text-sm font-semibold ${state.tab === k ? 'bg-sky-600' : 'bg-slate-800 hover:bg-slate-700'}">${l}${k === 'maint' ? ` (${v.maintenance.length})` : k === 'mods' ? ` (${v.mods.length})` : ''}</button>`).join('')}
+      </div>
+      ${state.tab === 'specs' ? renderSpecs(v) : state.tab === 'maint' ? renderMaintTab(v) : state.tab === 'mods' ? renderModsTab(v) : renderOverview(v)}
+    </div>`;
+}
+function setField(vid, field, value) {
+  const v = vehicle(vid);
+  if (!v || RO) return;
+  // A new kind brings its usual meter (a mower counts hours), unless the meter was changed by hand.
+  if (field === 'type' && TYPE[value] && unitOf(v) === typeOf(v).unit) v.unit = TYPE[value].unit;
+  v[field] = typeof value === 'string' ? value.trim() : value;
+  if (field === 'vin' || field === 'plate') v[field] = v[field].toUpperCase();
+  save();
+  if (['type', 'unit', 'nickname', 'year', 'make', 'model', 'trim', 'plate', 'vin', 'meter'].includes(field)) render();
+}
+function field(v, f, label, attrs = '', cls = '') {
+  return `<label class="block text-xs text-slate-400 ${cls}">${label}<input ${RO ? 'disabled' : ''} ${attrs} value="${esc(v[f] || '')}" onchange="setField('${esc(v.id)}', '${f}', this.value)" class="mt-1 w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white" /></label>`;
+}
+function renderOverview(v) {
+  const dis = RO ? 'disabled' : '';
+  const due = dueItems([v]);
+  const isRoad = typeOf(v).shelf === 'road' || v.type === 'trailer';
+  return `
+    <div class="grid xl:grid-cols-[1fr_380px] gap-6 items-start">
+      <div class="space-y-4">
+        <section class="rounded-2xl border border-slate-700 bg-slate-900/60 p-4 space-y-3">
+          <h3 class="font-bold text-lg">Vehicle</h3>
+          <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <label class="block text-xs text-slate-400">Kind<select ${dis} onchange="setField('${esc(v.id)}', 'type', this.value)" class="mt-1 w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">${TYPES.map(t => `<option value="${t.key}" ${t.key === v.type ? 'selected' : ''}>${t.icon} ${esc(t.label)}</option>`).join('')}</select></label>
+            ${field(v, 'year', 'Year', 'inputmode="numeric"')}
+            ${field(v, 'make', 'Make')}
+            ${field(v, 'model', 'Model')}
+            ${field(v, 'trim', 'Trim / engine', 'placeholder="e.g. XLT 5.0L V8"')}
+            ${field(v, 'nickname', 'Nickname', 'placeholder="optional"')}
+            ${field(v, 'color', 'Color')}
+            ${field(v, 'meter', unitOf(v) === 'hours' ? 'Hours now' : unitOf(v) === 'km' ? 'Kilometers now' : unitOf(v) === 'none' ? 'Meter' : 'Miles now', `inputmode="numeric" ${unitOf(v) === 'none' ? 'disabled' : ''}`)}
+            <label class="block text-xs text-slate-400">Counts in<select ${dis} onchange="setField('${esc(v.id)}', 'unit', this.value)" class="mt-1 w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">${options(UNITS, unitOf(v))}</select></label>
+          </div>
+        </section>
+        <section class="rounded-2xl border border-slate-700 bg-slate-900/60 p-4 space-y-3">
+          <h3 class="font-bold text-lg">Numbers and papers</h3>
+          <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            ${field(v, 'vin', isRoad ? 'VIN' : 'VIN / serial number', `placeholder="${isRoad ? '17 characters' : 'On the frame or ID plate'}" style="font-family:monospace"`, 'sm:col-span-2')}
+            ${field(v, 'plate', 'Plate number', 'style="font-family:monospace"')}
+            ${field(v, 'plateState', 'State', 'placeholder="e.g. OH"')}
+            ${field(v, 'regRenews', 'Registration renews', 'type="date"')}
+            ${field(v, 'insurance', 'Insurance', 'placeholder="Company, policy number"', 'sm:col-span-2 lg:col-span-3')}
+          </div>
+        </section>
+        <section class="rounded-2xl border border-slate-700 bg-slate-900/60 p-4 space-y-3">
+          <h3 class="font-bold text-lg">Purchase</h3>
+          <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            ${field(v, 'purchased', 'Bought on', 'type="date"')}
+            ${field(v, 'place', 'Bought from', 'placeholder="Dealer or person"')}
+            ${field(v, 'paid', 'Paid ($)', 'type="number" min="0" step="0.01"')}
+            ${field(v, 'notes', 'Notes', '', 'sm:col-span-2 lg:col-span-1')}
+          </div>
+        </section>
+        <section class="rounded-2xl border border-slate-700 bg-slate-900/60 p-4">
+          <div class="flex flex-wrap items-center gap-2 mb-3"><h3 class="font-bold text-lg mr-2">Pictures</h3>
+            <label data-edit class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 cursor-pointer text-xs font-semibold">📎 Add file<input type="file" accept="image/*" multiple class="hidden" onchange="addPhotos('${esc(v.id)}', this)" /></label>
+            <button data-edit onclick="openCamera('photo', '${esc(v.id)}')" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-semibold">📷 Take picture</button>
+            <span class="text-xs text-slate-500">The first picture is the one on the tile.</span>
+          </div>
+          ${v.photos.length ? `<div class="flex flex-wrap gap-3">${v.photos.map((p, i) => `
+            <div class="relative w-40">
+              <button onclick="viewFile('${esc(p.id)}', '${esc(p.name)}', 'image')" class="block w-40 h-28 rounded-lg overflow-hidden border ${i === 0 ? 'border-sky-400' : 'border-slate-600'} hover:border-sky-300">${thumbHtml(p, 'w-full h-full')}</button>
+              <div data-edit class="flex gap-1 mt-1 text-[11px]">
+                ${i ? `<button onclick="coverPhoto('${esc(v.id)}', '${esc(p.id)}')" class="px-1.5 py-0.5 rounded bg-slate-700 hover:bg-slate-600">Use on tile</button>` : '<span class="text-sky-300">On the tile</span>'}
+                <button onclick="removePhoto('${esc(v.id)}', '${esc(p.id)}')" class="ml-auto px-1.5 py-0.5 rounded bg-rose-800 hover:bg-rose-700">Remove</button>
+              </div>
+            </div>`).join('')}</div>` : '<p class="text-sm text-slate-500">No pictures yet.</p>'}
+        </section>
+        <div data-edit class="text-right"><button onclick="deleteVehicle('${esc(v.id)}')" class="px-3 py-2 rounded-lg bg-rose-800 hover:bg-rose-700 text-sm">Delete this vehicle</button></div>
+      </div>
+      <div class="space-y-4">
+        <section class="rounded-2xl border border-slate-700 bg-slate-900/60 p-4">
+          <h3 class="font-bold text-lg mb-2">Coming up</h3>
+          ${due.length ? dueList(due, false) : `<p class="text-sm text-slate-500">Nothing due. When you log maintenance, fill in <b>Next due</b> and it shows here.</p>`}
+        </section>
+        <section class="rounded-2xl border border-slate-700 bg-slate-900/60 p-4 text-sm space-y-1">
+          <h3 class="font-bold text-lg mb-1">Totals</h3>
+          <div>${plural(v.maintenance.length, 'maintenance record', 'maintenance records')}: <span class="text-emerald-300 font-semibold">${money(spent(v.maintenance))}</span></div>
+          <div>${plural(v.mods.length, 'mod', 'mods')}: <span class="text-emerald-300 font-semibold">${money(spent(v.mods))}</span></div>
+          ${num(v.paid) ? `<div>Paid for it: <span class="text-emerald-300 font-semibold">${money(v.paid)}</span></div>` : ''}
+          <div class="flex gap-2 pt-2" data-edit>
+            <button onclick="openRecord('maint', '${esc(v.id)}')" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold">+ Maintenance</button>
+            <button onclick="openRecord('mod', '${esc(v.id)}')" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold">+ Mod</button>
+          </div>
+        </section>
+        ${quickSpecs(v)}
+      </div>
+    </div>`;
+}
+function quickSpecs(v) {
+  const filled = SPECS.filter(([k]) => v.specs[k]).slice(0, 8);
+  return `<section class="rounded-2xl border border-slate-700 bg-slate-900/60 p-4 text-sm">
+    <div class="flex items-center justify-between mb-2"><h3 class="font-bold text-lg">Parts at a glance</h3><button onclick="setTab('specs')" class="text-sky-300 hover:text-sky-200 text-xs underline">All parts & specs</button></div>
+    ${filled.length ? `<dl class="space-y-1">${filled.map(([k, l]) => `<div class="flex gap-2"><dt class="text-slate-400 w-32 shrink-0">${esc(l)}</dt><dd class="font-semibold break-words min-w-0">${esc(v.specs[k])}</dd></div>`).join('')}</dl>` : '<p class="text-slate-500">Nothing filled in yet. Oil, filters, tire size and more go under <b>Parts & Specs</b>.</p>'}
+  </section>`;
+}
+async function addPhotos(vid, input) {
+  const files = [...(input.files || [])];
+  input.value = '';
+  const v = vehicle(vid);
+  if (!v || !files.length) return;
+  const recs = await storeFiles(files, 'vp');
+  if (!recs.length) return;
+  v.photos.push(...recs);
+  save(); render();
+}
+function coverPhoto(vid, pid) {
+  const v = vehicle(vid);
+  const i = v.photos.findIndex(p => p.id === pid);
+  if (i < 1) return;
+  v.photos.unshift(...v.photos.splice(i, 1));
+  save(); render();
+}
+function removePhoto(vid, pid) {
+  const v = vehicle(vid);
+  if (!v || !confirm('Remove this picture?')) return;
+  v.photos = v.photos.filter(p => p.id !== pid);
+  save(); Files.del(pid); render();
+}
+function vehicleFileIds(v) { return [...v.photos, ...v.maintenance.flatMap(r => r.receipts), ...v.mods.flatMap(r => r.receipts)].map(f => f.id); }
+function deleteVehicle(vid) {
+  const v = vehicle(vid);
+  if (!v) return;
+  const what = [v.maintenance.length ? `${v.maintenance.length} maintenance records` : '', v.mods.length ? `${v.mods.length} mods` : '', v.photos.length ? `${v.photos.length} pictures` : ''].filter(Boolean).join(', ');
+  if (!confirm(`Delete ${vName(v)}${what ? ` with its ${what} and their receipts` : ''}? This can't be undone.`)) return;
+  const ids = vehicleFileIds(v);
+  data.vehicles = data.vehicles.filter(x => x.id !== vid);
+  if (save()) Files.del(ids);
+  setView('list');
+}
+
+// ---- Parts & specs ----
+function specShows(v, [key, , , types]) { return state.allSpecs || types === 'all' || types.includes(v.type) || !!v.specs[key]; }
+function setSpec(vid, key, value) {
+  const v = vehicle(vid);
+  if (!v || RO) return;
+  if (value.trim()) v.specs[key] = value.trim(); else delete v.specs[key];
+  save();
+}
+function addExtraSpec(vid, form) {
+  const v = vehicle(vid);
+  const label = form.label.value.trim();
+  if (!v || !label) return;
+  v.extraSpecs.push({ id: uid('sp'), label, value: form.value.value.trim() });
+  save(); render();
+  document.querySelector('#extraSpecForm input[name=label]')?.focus();
+}
+function setExtraSpec(vid, sid, field, value) {
+  const s = vehicle(vid)?.extraSpecs.find(x => x.id === sid);
+  if (!s || RO) return;
+  s[field] = value.trim();
+  save();
+}
+function removeExtraSpec(vid, sid) {
+  const v = vehicle(vid);
+  v.extraSpecs = v.extraSpecs.filter(x => x.id !== sid);
+  save(); render();
+}
+function renderSpecs(v) {
+  const dis = RO ? 'disabled' : '';
+  const shown = SPECS.filter(s => specShows(v, s));
+  const hidden = SPECS.length - shown.length;
+  return `
+    <div class="space-y-4 max-w-6xl">
+      <p class="text-slate-400 text-sm">What this ${esc(typeOf(v).label.toLowerCase())} takes, so you buy the right part. Type in a box; it saves when you click away. Part numbers, sizes and amounts all fit.</p>
+      <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3 rounded-2xl border border-slate-700 bg-slate-900/60 p-4">
+        ${shown.map(([k, l, hint]) => `<label class="block text-xs text-slate-400">${esc(l)}<input ${dis} value="${esc(v.specs[k] || '')}" placeholder="${esc(hint)}" onchange="setSpec('${esc(v.id)}', '${k}', this.value)" class="mt-1 w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white" /></label>`).join('')}
+      </div>
+      ${hidden || state.allSpecs ? `<button onclick="state.allSpecs=!state.allSpecs; render()" class="text-sm text-sky-300 hover:text-sky-200 underline">${state.allSpecs ? 'Show only the usual lines for this kind' : `Show ${hidden} more lines (for other kinds of vehicles)`}</button>` : ''}
+      <section class="rounded-2xl border border-slate-700 bg-slate-900/60 p-4 space-y-2">
+        <h3 class="font-bold text-lg">Your own lines</h3>
+        <p class="text-xs text-slate-500">Anything else: paint code, key number, PTO shaft, bucket teeth, fuse box...</p>
+        ${v.extraSpecs.map(s => `<div class="grid grid-cols-[minmax(0,14rem)_1fr_auto] gap-2 items-center">
+          <input ${dis} value="${esc(s.label)}" onchange="setExtraSpec('${esc(v.id)}', '${esc(s.id)}', 'label', this.value)" class="px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm" />
+          <input ${dis} value="${esc(s.value)}" onchange="setExtraSpec('${esc(v.id)}', '${esc(s.id)}', 'value', this.value)" class="px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm" />
+          <button data-edit onclick="removeExtraSpec('${esc(v.id)}', '${esc(s.id)}')" class="text-slate-500 hover:text-rose-400 px-2" title="Remove">✕</button></div>`).join('')}
+        <form id="extraSpecForm" data-edit class="grid grid-cols-[minmax(0,14rem)_1fr_auto] gap-2" onsubmit="event.preventDefault(); addExtraSpec('${esc(v.id)}', this)">
+          <input name="label" placeholder="What (e.g. Paint code)" class="px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm" />
+          <input name="value" placeholder="Value (e.g. UX Ingot Silver)" class="px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm" />
+          <button class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-sm font-semibold">Add</button>
+        </form>
+      </section>
+    </div>`;
+}
+
+// ---- Maintenance and mods tables ----
+function receiptsCell(r) {
+  if (!r.receipts.length) return '<span class="text-slate-600">none</span>';
+  return `<div class="flex gap-1">${r.receipts.slice(0, 3).map(f => `<button onclick="event.stopPropagation(); viewFile('${esc(f.id)}', '${esc(f.name)}', '${f.type}')" class="w-10 h-10 rounded overflow-hidden border border-slate-600 hover:border-sky-400">${thumbHtml(f, 'w-full h-full text-base')}</button>`).join('')}${r.receipts.length > 3 ? `<span class="text-xs text-slate-400 self-center">+${r.receipts.length - 3}</span>` : ''}</div>`;
+}
+function maintTable(rows, showVehicle) {
+  if (!rows.length) return '';
+  return `<div class="overflow-x-auto rounded-xl border border-slate-700"><table class="w-full min-w-[900px] text-sm">
+    <thead class="text-left text-slate-300 bg-slate-800/70"><tr><th class="px-3 py-2">Date</th>${showVehicle ? '<th class="px-3 py-2">Vehicle</th>' : ''}<th class="px-3 py-2">Miles / hours</th><th class="px-3 py-2">What was done</th><th class="px-3 py-2">Done by</th><th class="px-3 py-2 text-right">Cost</th><th class="px-3 py-2">Receipts</th><th class="px-3 py-2">Next due</th></tr></thead>
+    <tbody>${rows.map(({ v, r }) => `<tr class="border-t border-slate-800 hover:bg-slate-800/40 cursor-pointer align-top" onclick="openRecord('maint', '${esc(v.id)}', '${esc(r.id)}')">
+      <td class="px-3 py-2 whitespace-nowrap">${esc(fmtDate(r.date))}</td>
+      ${showVehicle ? `<td class="px-3 py-2"><button onclick="event.stopPropagation(); openVehicle('${esc(v.id)}', 'maint')" class="text-sky-300 hover:underline text-left">${typeOf(v).icon} ${esc(vName(v))}</button></td>` : ''}
+      <td class="px-3 py-2 whitespace-nowrap">${esc(fmtMeter(r.meter, v))}</td>
+      <td class="px-3 py-2"><div class="font-semibold">${esc(r.title || r.kind)}</div>${r.title && r.kind && r.title !== r.kind ? `<div class="text-xs text-sky-300">${esc(r.kind)}</div>` : ''}${r.parts ? `<div class="text-xs text-slate-400">Parts: ${esc(r.parts)}</div>` : ''}${r.notes ? `<div class="text-xs text-slate-500">${esc(r.notes)}</div>` : ''}</td>
+      <td class="px-3 py-2">${esc(r.doneBy)}</td>
+      <td class="px-3 py-2 text-right whitespace-nowrap">${num(r.cost) != null ? money(num(r.cost)) : ''}</td>
+      <td class="px-3 py-2">${receiptsCell(r)}</td>
+      <td class="px-3 py-2 text-xs whitespace-nowrap">${[r.nextDate ? fmtDate(r.nextDate) : '', r.nextMeter ? fmtMeter(r.nextMeter, v) : ''].filter(Boolean).join(' or ')}</td>
+    </tr>`).join('')}</tbody></table></div>`;
+}
+function modsTable(rows, showVehicle) {
+  if (!rows.length) return '';
+  return `<div class="overflow-x-auto rounded-xl border border-slate-700"><table class="w-full min-w-[900px] text-sm">
+    <thead class="text-left text-slate-300 bg-slate-800/70"><tr><th class="px-3 py-2">Date</th>${showVehicle ? '<th class="px-3 py-2">Vehicle</th>' : ''}<th class="px-3 py-2">Mod</th><th class="px-3 py-2">Brand / part number</th><th class="px-3 py-2">Bought from</th><th class="px-3 py-2">Installed by</th><th class="px-3 py-2 text-right">Cost</th><th class="px-3 py-2">Receipts</th></tr></thead>
+    <tbody>${rows.map(({ v, r }) => `<tr class="border-t border-slate-800 hover:bg-slate-800/40 cursor-pointer align-top" onclick="openRecord('mod', '${esc(v.id)}', '${esc(r.id)}')">
+      <td class="px-3 py-2 whitespace-nowrap">${esc(fmtDate(r.date))}${r.meter ? `<div class="text-xs text-slate-500">${esc(fmtMeter(r.meter, v))}</div>` : ''}</td>
+      ${showVehicle ? `<td class="px-3 py-2"><button onclick="event.stopPropagation(); openVehicle('${esc(v.id)}', 'mods')" class="text-sky-300 hover:underline text-left">${typeOf(v).icon} ${esc(vName(v))}</button></td>` : ''}
+      <td class="px-3 py-2"><div class="font-semibold">${esc(r.title)}</div>${r.notes ? `<div class="text-xs text-slate-500">${esc(r.notes)}</div>` : ''}</td>
+      <td class="px-3 py-2">${esc(r.brand)}${r.partNo ? `<div class="text-xs font-mono text-slate-400">${esc(r.partNo)}</div>` : ''}</td>
+      <td class="px-3 py-2">${esc(r.place)}</td>
+      <td class="px-3 py-2">${esc(r.doneBy)}</td>
+      <td class="px-3 py-2 text-right whitespace-nowrap">${num(r.cost) != null ? money(num(r.cost)) : ''}</td>
+      <td class="px-3 py-2">${receiptsCell(r)}</td>
+    </tr>`).join('')}</tbody></table></div>`;
+}
+function renderMaintTab(v) {
+  const rows = sortByDate(v.maintenance).map(r => ({ v, r }));
+  return `<div class="space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-slate-400 text-sm">Every oil change, repair and service, newest first. Click a row to open it, add receipts or change it.</p>
+      <button data-edit onclick="openRecord('maint', '${esc(v.id)}')" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 font-semibold text-sm">+ Add maintenance</button></div>
+    ${rows.length ? maintTable(rows, false) + `<p class="text-sm text-slate-400 text-right">Total: <span class="text-emerald-300 font-semibold">${money(spent(v.maintenance))}</span></p>` : empty('🧾', 'No maintenance logged yet.')}
+  </div>`;
+}
+function renderModsTab(v) {
+  const rows = sortByDate(v.mods).map(r => ({ v, r }));
+  return `<div class="space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2"><p class="text-slate-400 text-sm">Everything you've added or changed: lift kits, lights, exhaust, tires and wheels, winches, seats...</p>
+      <button data-edit onclick="openRecord('mod', '${esc(v.id)}')" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-semibold text-sm">+ Add a mod</button></div>
+    ${rows.length ? modsTable(rows, false) + `<p class="text-sm text-slate-400 text-right">Total: <span class="text-emerald-300 font-semibold">${money(spent(v.mods))}</span></p>` : empty('🔩', 'No mods logged yet.')}
+  </div>`;
+}
+
+// ---- Maintenance Log (every vehicle) ----
+function vehicleOptions(cur) { return options(data.vehicles.map(v => [v.id, `${typeOf(v).icon} ${vName(v)}`]), cur, 'All vehicles'); }
+function renderLog() {
+  return `
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div><h2 class="text-3xl font-black">Maintenance Log</h2><p class="text-slate-400 text-sm">Every vehicle's maintenance records in one list, newest first.</p></div>
+        ${data.vehicles.length ? `<button data-edit onclick="openRecord('maint', state.logVid || (data.vehicles.length === 1 ? data.vehicles[0].id : ''))" class="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 font-semibold">+ Add maintenance</button>` : ''}
+      </div>
+      <div class="flex flex-wrap gap-2 items-center">
+        <input value="${esc(state.logQ)}" oninput="state.logQ=this.value; debounce(renderLogResults)" placeholder="Search what was done, parts, shop, notes..." class="${INPUT} flex-1 min-w-[260px]" />
+        <select class="${SELECT}" onchange="state.logVid=this.value; renderLogResults()">${vehicleOptions(state.logVid)}</select>
+        <select class="${SELECT}" onchange="state.logKind=this.value; renderLogResults()">${options(MAINT_KINDS.map(k => [k, k]), state.logKind, 'Every kind of job')}</select>
+      </div>
+      <div id="logResults"></div>
+    </div>`;
+}
+function renderLogResults() {
+  const box = document.getElementById('logResults');
+  if (!box) return;
+  const words = searchWords(state.logQ);
+  const rows = [];
+  data.vehicles.forEach(v => {
+    if (state.logVid && v.id !== state.logVid) return;
+    v.maintenance.forEach(r => {
+      if (state.logKind && r.kind !== state.logKind) return;
+      const text = [r.kind, r.title, r.parts, r.doneBy, r.notes, vName(v)].join(' ').toLowerCase();
+      if (words.every(w => text.includes(w))) rows.push({ v, r });
+    });
+  });
+  rows.sort((a, b) => (b.r.date || '').localeCompare(a.r.date || ''));
+  const total = rows.reduce((s, x) => s + (num(x.r.cost) || 0), 0);
+  box.innerHTML = !data.vehicles.length ? empty('🚗', 'Add a vehicle first.')
+    : rows.length ? `<p class="text-sm text-slate-400 mb-3">${rows.length} record${rows.length === 1 ? '' : 's'} · <span class="text-emerald-300 font-semibold">${money(total)}</span></p>${maintTable(rows, true)}`
+    : (words.length || state.logVid || state.logKind) ? '<p class="text-slate-400">Nothing matches.</p>' : empty('🧾', 'No maintenance logged yet.');
+  fillPictures();
+}
+
+// ---- Mods (every vehicle) ----
+function renderModsPage() {
+  return `
+    <div class="flex flex-col gap-4">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div><h2 class="text-3xl font-black">Mods</h2><p class="text-slate-400 text-sm">Every vehicle's mods in one list, newest first.</p></div>
+        ${data.vehicles.length ? `<button data-edit onclick="openRecord('mod', state.modsVid || (data.vehicles.length === 1 ? data.vehicles[0].id : ''))" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-semibold">+ Add a mod</button>` : ''}
+      </div>
+      <div class="flex flex-wrap gap-2 items-center">
+        <input value="${esc(state.modsQ)}" oninput="state.modsQ=this.value; debounce(renderModsResults)" placeholder="Search mods, brands, part numbers, stores..." class="${INPUT} flex-1 min-w-[260px]" />
+        <select class="${SELECT}" onchange="state.modsVid=this.value; renderModsResults()">${vehicleOptions(state.modsVid)}</select>
+      </div>
+      <div id="modsResults"></div>
+    </div>`;
+}
+function renderModsResults() {
+  const box = document.getElementById('modsResults');
+  if (!box) return;
+  const words = searchWords(state.modsQ);
+  const rows = [];
+  data.vehicles.forEach(v => {
+    if (state.modsVid && v.id !== state.modsVid) return;
+    v.mods.forEach(r => {
+      const text = [r.title, r.brand, r.partNo, r.place, r.doneBy, r.notes, vName(v)].join(' ').toLowerCase();
+      if (words.every(w => text.includes(w))) rows.push({ v, r });
+    });
+  });
+  rows.sort((a, b) => (b.r.date || '').localeCompare(a.r.date || ''));
+  const total = rows.reduce((s, x) => s + (num(x.r.cost) || 0), 0);
+  box.innerHTML = !data.vehicles.length ? empty('🚗', 'Add a vehicle first.')
+    : rows.length ? `<p class="text-sm text-slate-400 mb-3">${rows.length} mod${rows.length === 1 ? '' : 's'} · <span class="text-emerald-300 font-semibold">${money(total)}</span></p>${modsTable(rows, true)}`
+    : (words.length || state.modsVid) ? '<p class="text-slate-400">Nothing matches.</p>' : empty('🔩', 'No mods logged yet.');
+  fillPictures();
+}
+
+// ---- Coming up: the newest record of each job with a "next due", plus registration renewals ----
+const SOON_DAYS = 30;
+function soonMeter(v) { return unitOf(v) === 'hours' ? 10 : unitOf(v) === 'km' ? 800 : 500; }
+function dueItems(list = data.vehicles) {
+  const out = [];
+  const now = today();
+  const soon = new Date(); soon.setDate(soon.getDate() + SOON_DAYS);
+  const soonStr = soon.toISOString().slice(0, 10);
+  list.forEach(v => {
+    const latest = new Map();
+    sortByDate(v.maintenance).forEach(r => {
+      const key = r.kind === 'Other' || !r.kind ? `t:${(r.title || '').toLowerCase()}` : r.kind;
+      if (!latest.has(key)) latest.set(key, r);
+    });
+    latest.forEach(r => {
+      if (!r.nextDate && !r.nextMeter) return;
+      const meterNow = num(v.meter), next = num(r.nextMeter);
+      const left = next != null && meterNow != null ? next - meterNow : null;
+      let status = 'later';
+      if ((r.nextDate && r.nextDate < now) || (left != null && left <= 0)) status = 'overdue';
+      else if ((r.nextDate && r.nextDate <= soonStr) || (left != null && left <= soonMeter(v))) status = 'soon';
+      out.push({ v, r, what: r.title || r.kind, status, date: r.nextDate, meter: r.nextMeter, left });
+    });
+    if (v.regRenews) {
+      const status = v.regRenews < now ? 'overdue' : v.regRenews <= soonStr ? 'soon' : 'later';
+      out.push({ v, r: null, what: 'Registration', status, date: v.regRenews, meter: '', left: null });
+    }
+  });
+  const rank = { overdue: 0, soon: 1, later: 2 };
+  return out.sort((a, b) => rank[a.status] - rank[b.status] || (a.date || '9999').localeCompare(b.date || '9999') || (a.left ?? 1e12) - (b.left ?? 1e12));
+}
+function dueList(items, showVehicle) {
+  const badge = { overdue: 'bg-rose-700 text-white', soon: 'bg-amber-500 text-slate-900', later: 'bg-slate-700 text-slate-200' };
+  const word = { overdue: 'Overdue', soon: 'Due soon', later: 'Later' };
+  return `<ul class="space-y-2">${items.map(d => {
+    const v = d.v;
+    const when = [d.date ? fmtDate(d.date) : '', d.meter ? `${fmtMeter(d.meter, v)}${d.left != null ? ` (${d.left > 0 ? `${Math.round(d.left).toLocaleString()} to go` : d.left === 0 ? 'due now' : `${Math.round(-d.left).toLocaleString()} past`})` : ''}` : ''].filter(Boolean).join(' or at ');
+    const click = d.r ? `openRecord('maint', '${esc(v.id)}', '${esc(d.r.id)}')` : `openVehicle('${esc(v.id)}')`;
+    return `<li><button onclick="${click}" class="w-full text-left flex items-start gap-3 rounded-xl border border-slate-700 bg-slate-800/50 hover:bg-slate-800 px-3 py-2">
+      <span class="px-2 py-0.5 rounded text-xs font-bold shrink-0 ${badge[d.status]}">${word[d.status]}</span>
+      <span class="min-w-0"><span class="font-semibold">${esc(d.what)}</span>${showVehicle ? ` <span class="text-slate-400">· ${typeOf(v).icon} ${esc(vName(v))}</span>` : ''}<span class="block text-xs text-slate-400">${esc(when)}${d.r?.date ? ` · last done ${esc(fmtDate(d.r.date))}` : ''}</span></span>
+    </button></li>`;
+  }).join('')}</ul>`;
+}
+function renderDue() {
+  const items = dueItems();
+  return `
+    <div class="flex flex-col gap-4 max-w-4xl">
+      <div><h2 class="text-3xl font-black">Coming Up</h2><p class="text-slate-400 text-sm">What's due next on every vehicle: the <b>Next due</b> date or miles / hours you put on each job's newest record, and registration renewals. Due soon = within ${SOON_DAYS} days, 500 miles or 10 hours.</p></div>
+      ${items.length ? dueList(items, true) : empty('📅', 'Nothing coming up. When you log maintenance (an oil change, say), fill in <b>Next due</b> and it shows here. Registration renewal dates from each vehicle\'s Details show here too.')}
+    </div>`;
+}
+
+// ---- Add / edit one maintenance record or mod ----
+function blankRecord(kind) {
+  return kind === 'maint'
+    ? { id: uid('mt'), date: today(), meter: '', kind: 'Oil change', title: '', doneBy: '', parts: '', cost: '', notes: '', nextDate: '', nextMeter: '', receipts: [] }
+    : { id: uid('md'), date: today(), meter: '', title: '', brand: '', partNo: '', place: '', cost: '', doneBy: '', notes: '', receipts: [] };
+}
+function openRecord(kind, vid, id) {
+  if (!data.vehicles.length) return;
+  const v = vehicle(vid) || (data.vehicles.length === 1 ? data.vehicles[0] : null);
+  const list = v ? (kind === 'maint' ? v.maintenance : v.mods) : [];
+  const existing = id ? list.find(r => r.id === id) : null;
+  if (!existing && RO) return;
+  const draft = existing ? JSON.parse(JSON.stringify(existing)) : blankRecord(kind);
+  if (!existing && v) draft.meter = v.meter || '';
+  state.rec = { kind, vid: v?.id || '', id: existing?.id || null, draft, addedFiles: [], removedFiles: [] };
+  renderRecModal();
+  document.getElementById('recModal').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+function closeRecModal() {
+  state.rec = null;
+  document.getElementById('recModal').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+function cancelRecord() {
+  if (state.rec?.addedFiles.length) Files.del(state.rec.addedFiles);   // receipts added and then cancelled
+  closeRecModal();
+}
+function readRecForm() {
+  const rec = state.rec;
+  if (!rec) return;
+  document.querySelectorAll('#recModalBody [data-f]').forEach(el => { rec.draft[el.dataset.f] = el.value.trim(); });
+  const vsel = document.getElementById('recVehicle');
+  if (vsel) rec.vid = vsel.value;
+}
+function renderRecModal() {
+  const rec = state.rec;
+  if (!rec) return;
+  const r = rec.draft;
+  const v = vehicle(rec.vid);
+  const maint = rec.kind === 'maint';
+  const dis = RO ? 'disabled' : '';
+  const unit = v ? UNIT_SHORT[unitOf(v)] || '' : '';
+  const inp = (f, label, attrs = '', cls = '') => `<label class="block text-xs text-slate-400 ${cls}">${label}<input ${dis} data-f="${f}" ${attrs} value="${esc(r[f] || '')}" class="mt-1 w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white" /></label>`;
+  const titleCls = maint ? 'text-sky-300' : 'text-indigo-300';
+  const btnCls = maint ? 'bg-sky-600 hover:bg-sky-500' : 'bg-indigo-600 hover:bg-indigo-500';
+  document.getElementById('recModalBody').innerHTML = `
+    <div class="flex items-start justify-between gap-4 mb-4">
+      <div><h2 class="text-2xl font-black ${titleCls}">${RO ? (maint ? 'Maintenance record' : 'Mod') : `${rec.id ? 'Edit' : 'Add'} ${maint ? 'maintenance' : rec.id ? 'mod' : 'a mod'}`}</h2>${v ? `<div class="text-sm text-slate-400">${typeOf(v).icon} ${esc(vName(v))}${v.meter && unitOf(v) !== 'none' ? ` · now ${esc(fmtMeter(v.meter, v))}` : ''}</div>` : ''}</div>
+      <button onclick="cancelRecord()" class="w-10 h-10 shrink-0 rounded-full bg-slate-800 hover:bg-slate-700 text-2xl leading-none">✕</button>
+    </div>
+    <div class="space-y-4">
+      ${!rec.id ? `<label class="block text-xs text-slate-400">Vehicle<select id="recVehicle" onchange="readRecForm(); renderRecModal()" class="mt-1 w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">${options(data.vehicles.map(x => [x.id, `${typeOf(x).icon} ${vName(x)}`]), rec.vid, rec.vid ? null : 'Pick a vehicle...')}</select></label>` : ''}
+      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        ${inp('date', 'Date', 'type="date"')}
+        ${inp('meter', `${v && unitOf(v) === 'hours' ? 'Hours' : v && unitOf(v) === 'km' ? 'Kilometers' : 'Miles'} at the time${unit ? ` (${unit})` : ''}`, 'inputmode="numeric"')}
+        ${maint ? `<label class="block text-xs text-slate-400">Kind of job<select ${dis} data-f="kind" class="mt-1 w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">${options(MAINT_KINDS.map(k => [k, k]), r.kind || 'Other')}</select></label>` : inp('brand', 'Brand', 'placeholder="e.g. Rough Country"')}
+        ${inp('cost', 'Cost ($)', 'type="number" min="0" step="0.01"')}
+        ${maint ? inp('title', 'What was done', 'placeholder="e.g. Oil and filter, rotated tires"', 'sm:col-span-2') : inp('title', 'Mod', 'placeholder="e.g. 3 inch lift kit, LED light bar"', 'sm:col-span-2')}
+        ${maint ? inp('parts', 'Parts used', 'placeholder="e.g. 6 qt 5W-30, FL-500S filter"', 'sm:col-span-2') : inp('partNo', 'Part number', 'style="font-family:monospace"')}
+        ${maint ? '' : inp('place', 'Bought from', 'placeholder="e.g. Amazon, dealer"')}
+        ${inp('doneBy', maint ? 'Done by' : 'Installed by', `placeholder="${maint ? 'Me, or the shop\'s name' : 'Me, or the shop\'s name'}"`, maint ? 'sm:col-span-2' : 'sm:col-span-2')}
+        ${inp('notes', 'Notes', '', 'sm:col-span-2')}
+      </div>
+      ${maint ? `<div class="rounded-xl border border-amber-500/30 bg-amber-900/10 p-3">
+        <div class="text-sm font-semibold text-amber-200 mb-2">Next due <span class="font-normal text-xs text-slate-400">(optional; shows on Coming Up)</span></div>
+        <div class="grid sm:grid-cols-2 gap-3 items-end">
+          ${inp('nextDate', 'Date', 'type="date"')}
+          ${inp('nextMeter', `or at ${v && unitOf(v) === 'hours' ? 'hours' : v && unitOf(v) === 'km' ? 'kilometers' : 'miles'}`, 'inputmode="numeric"')}
+        </div>
+        <div data-edit class="flex flex-wrap gap-1.5 mt-2 text-xs">
+          <span class="text-slate-400 self-center">Quick:</span>
+          ${[[3, 'months'], [6, 'months'], [12, 'months']].map(([n]) => `<button type="button" onclick="quickDue('date', ${n})" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700">+${n} months</button>`).join('')}
+          ${(v && unitOf(v) === 'hours' ? [25, 50, 100] : [3000, 5000, 7500]).map(n => `<button type="button" onclick="quickDue('meter', ${n})" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700">+${n.toLocaleString()} ${unit || 'mi'}</button>`).join('')}
+        </div>
+      </div>` : ''}
+      <div>
+        <div class="flex flex-wrap items-center gap-2 mb-2"><span class="text-sm font-semibold text-slate-300">Receipts and pictures</span>
+          <label data-edit class="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 cursor-pointer text-xs font-semibold">📎 Add file<input type="file" accept="image/*,application/pdf" multiple class="hidden" onchange="addRecFiles(this)" /></label>
+          <button data-edit onclick="readRecForm(); openCamera('receipt')" class="px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-semibold">📷 Take picture</button>
+        </div>
+        ${r.receipts.length ? `<div class="flex flex-wrap gap-2">${r.receipts.map(f => `
+          <div class="relative w-28">
+            <button onclick="viewFile('${esc(f.id)}', '${esc(f.name)}', '${f.type}')" class="block w-28 h-28 rounded-lg overflow-hidden border border-slate-600 bg-slate-900 hover:border-sky-400">${thumbHtml(f, 'w-full h-full')}</button>
+            <div class="text-[10px] text-slate-400 truncate mt-0.5">${esc(f.name)}</div>
+            <button data-edit onclick="removeRecFile('${esc(f.id)}')" class="absolute top-1 right-1 w-6 h-6 rounded-full bg-black/70 hover:bg-rose-700 text-xs" title="Remove">✕</button>
+          </div>`).join('')}</div>` : '<p class="text-sm text-slate-500">No receipts yet. Add a photo or a PDF, or take a picture with the camera.</p>'}
+      </div>
+      <div data-edit class="flex flex-wrap gap-2 pt-2 border-t border-slate-800">
+        <button onclick="saveRecord()" class="px-5 py-2 rounded-lg ${btnCls} font-semibold">${rec.id ? 'Save changes' : maint ? 'Add to the log' : 'Add the mod'}</button>
+        <button onclick="cancelRecord()" class="px-4 py-2 rounded-lg bg-slate-700 hover:bg-slate-600">Cancel</button>
+        ${rec.id ? `<button onclick="deleteRecord()" class="ml-auto px-4 py-2 rounded-lg bg-rose-800 hover:bg-rose-700">Delete</button>` : ''}
+      </div>
+    </div>`;
+  fillPictures();
+}
+function quickDue(what, n) {
+  readRecForm();
+  const r = state.rec.draft;
+  if (what === 'date') {
+    const d = new Date(`${r.date || today()}T12:00:00`);
+    d.setMonth(d.getMonth() + n);
+    r.nextDate = d.toISOString().slice(0, 10);
+  } else {
+    const base = num(r.meter) ?? num(vehicle(state.rec.vid)?.meter);
+    if (base == null) { alert('Fill in the miles / hours at the time first.'); return; }
+    r.nextMeter = String(base + n);
+  }
+  renderRecModal();
+}
+async function addRecFiles(input) {
+  const files = [...(input.files || [])];
+  input.value = '';
+  if (!state.rec || !files.length) return;
+  readRecForm();
+  const recs = await storeFiles(files, 'rc');
+  if (!state.rec) { Files.del(recs.map(r => r.id)); return; }
+  state.rec.draft.receipts.push(...recs);
+  state.rec.addedFiles.push(...recs.map(r => r.id));
+  renderRecModal();
+}
+function removeRecFile(fid) {
+  if (!confirm('Remove this receipt?')) return;
+  readRecForm();
+  const rec = state.rec;
+  rec.draft.receipts = rec.draft.receipts.filter(f => f.id !== fid);
+  if (rec.addedFiles.includes(fid)) { rec.addedFiles = rec.addedFiles.filter(x => x !== fid); Files.del(fid); }
+  else rec.removedFiles.push(fid);   // deleted for good only when the record is saved
+  renderRecModal();
+}
+function saveRecord() {
+  readRecForm();
+  const rec = state.rec;
+  const v = vehicle(rec.vid);
+  if (!v) { alert('Pick the vehicle first.'); return; }
+  const r = rec.draft;
+  if (rec.kind === 'mod' && !r.title) { alert('Type what the mod is.'); return; }
+  if (rec.kind === 'maint' && !r.title && !r.kind) { alert('Type what was done.'); return; }
+  const list = rec.kind === 'maint' ? v.maintenance : v.mods;
+  const i = list.findIndex(x => x.id === r.id);
+  const before = i >= 0 ? list[i] : null;
+  const meterBefore = v.meter;
+  if (i >= 0) list[i] = r; else list.push(r);
+  bumpMeter(v, r.meter);
+  if (!save()) {   // storage full: put things back as they were
+    if (before) list[i] = before; else list.pop();
+    v.meter = meterBefore;
+    return;
+  }
+  Files.del(rec.removedFiles);
+  const added = !rec.id;
+  closeRecModal();
+  render();
+  toast(added ? (rec.kind === 'maint' ? 'Added to the maintenance log.' : 'Mod added.') : 'Saved.');
+}
+function deleteRecord() {
+  const rec = state.rec;
+  const v = vehicle(rec.vid);
+  if (!v || !confirm(`Delete this ${rec.kind === 'maint' ? 'maintenance record' : 'mod'}${rec.draft.receipts.length ? ' and its receipts' : ''}? This can't be undone.`)) return;
+  const key = rec.kind === 'maint' ? 'maintenance' : 'mods';
+  const old = v[key].find(x => x.id === rec.id);
+  v[key] = v[key].filter(x => x.id !== rec.id);
+  if (!save()) return;
+  Files.del([...(old?.receipts || []).map(f => f.id), ...rec.addedFiles, ...rec.removedFiles]);
+  closeRecModal();
+  render();
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!document.getElementById('viewerModal').classList.contains('hidden')) closeViewer();
+  else if (!document.getElementById('cameraModal').classList.contains('hidden')) closeCamera();
+  else if (state.rec) cancelRecord();
+});
+
+// ---- User guide (Bob's call). KEEP UP TO DATE: any change to how the Vehicles page works must update its text here. ----
+const GUIDE = {
+  list: { title: 'My Vehicles', html: `
+    <p>Every vehicle you've added, in groups: <b>Cars & trucks</b> (cars, trucks, SUVs, vans, motorcycles), <b>ATVs & UTVs</b>, <b>Mowers & tractors</b>, <b>Heavy machinery</b>, and <b>Trailers & other</b> (trailers, boats, anything else). Click a group's heading to close it or open it again; Hoard remembers which ones you closed.</p>
+    <ul>
+      <li>Each tile shows the vehicle's first picture, its plate, miles or hours, the last service and how many records and mods it has.</li>
+      <li>An amber border means something is <b>due soon</b>, a red one that something is <b>overdue</b> (see Coming Up).</li>
+      <li>The search box looks through names, make, model, VIN, plate, color, notes and the part numbers under Parts & Specs.</li>
+      <li>Click a tile to open the vehicle.</li>
+    </ul>` },
+  vehicle: { title: 'A vehicle', html: `
+    <p>One vehicle, in four tabs. Everything saves as soon as you click out of a box.</p>
+    <ul>
+      <li><b>Details</b>: kind, year, make, model, trim, nickname, color, miles or hours now (pick <b>Counts in</b>: miles, kilometers, hours, or no meter for a trailer), VIN / serial number, plate and state, registration renewal date, insurance, and what you paid. <b>Pictures</b>: 📎 Add file or 📷 Take picture; the first one is shown on the tile (<b>Use on tile</b> changes it). On the right: what's coming up, what you've spent, and the parts you filled in.</li>
+      <li><b>Parts & Specs</b>: what it takes, such as engine oil and how much, oil, air, fuel and cabin filters, spark plugs, tire size and pressure, battery, wiper blades, bulbs, fluids, belts, mower blades. The lines change with the kind of vehicle (a mower gets blades and deck belt, a tractor hydraulic fluid and grease); <b>Show more lines</b> shows them all. Add anything else under <b>Your own lines</b>.</li>
+      <li><b>Maintenance</b>: every service and repair, newest first, with the total spent. <b>+ Add maintenance</b> opens a form; click a row to see it, add receipts, change it or delete it.</li>
+      <li><b>Mods</b>: everything you've added or changed, with brand, part number, where you bought it and cost. <b>+ Add a mod</b> works the same way.</li>
+      <li><b>Delete this vehicle</b> (bottom of Details) removes it with all its records, receipts and pictures, after asking.</li>
+    </ul>` },
+  record: { title: 'Adding maintenance or a mod', html: `
+    <ul>
+      <li>Fill in the date, the miles or hours at the time, what was done (pick the <b>kind of job</b> for maintenance), parts, who did it, cost and notes. If the miles or hours are higher than the vehicle's, the vehicle's are moved up to match.</li>
+      <li><b>Next due</b> (maintenance only): a date, or miles / hours, or both, for the next time. The quick buttons add 3, 6 or 12 months, or the usual miles or hours, to this record. It then shows on <b>Coming Up</b>.</li>
+      <li><b>Receipts and pictures</b>: <b>📎 Add file</b> takes photos or PDFs (a picture from your phone works: copy it to the PC first, or email it to yourself); <b>📷 Take picture</b> uses the PC's camera. Click a receipt to see it large or save a copy; ✕ removes it.</li>
+      <li>Nothing is saved until you click <b>Add to the log</b> / <b>Save changes</b>; <b>Cancel</b> (or Esc) throws the changes away.</li>
+    </ul>` },
+  log: { title: 'Maintenance Log', html: `
+    <p>Every vehicle's maintenance records in one table, newest first, with the total cost of what's shown.</p>
+    <ul>
+      <li>Pick one vehicle or one kind of job, or search what was done, parts, who did it and notes.</li>
+      <li>Click a row to open the record; click the vehicle's name to go to that vehicle. The small pictures are the receipts: click one to see it large.</li>
+    </ul>` },
+  mods: { title: 'Mods', html: `
+    <p>Every vehicle's mods in one table, newest first, with the total cost. Pick a vehicle or search names, brands, part numbers and stores. Click a row to open the mod.</p>` },
+  due: { title: 'Coming Up', html: `
+    <p>What's due next on all your vehicles, overdue first. It comes from the <b>Next due</b> on the newest record of each kind of job (log a new oil change and the old one's due date no longer counts), plus each vehicle's <b>Registration renews</b> date.</p>
+    <ul>
+      <li><b>Overdue</b> (red): the date has passed, or the vehicle's miles / hours are past the due reading. <b>Due soon</b> (amber): within ${SOON_DAYS} days, 500 miles or 10 hours.</li>
+      <li>Miles / hours due are checked against the vehicle's <b>miles or hours now</b> on its Details tab, so keep that up to date.</li>
+      <li>Click a line to open that record.</li>
+    </ul>` },
+  add: { title: 'Add a Vehicle', html: `
+    <p>Pick what kind it is (car, truck, SUV / van, motorcycle, ATV, UTV, lawn mower, tractor, heavy machinery, trailer, boat or other), fill in what you know, and click <b>Add vehicle</b>. It opens right away so you can add pictures, parts, maintenance and mods. Everything can be changed later on its Details tab.</p>` },
+  other: { title: 'Where pictures and receipts are kept', html: `
+    <p>Your vehicles and records are saved with the rest of Hoard. The pictures and receipts are kept in a separate store on this PC with room for thousands of them, made smaller first (PDFs up to 25 MB are kept as they are).</p>
+    <p>Because of that, <b>Upload my collections</b> (online account) and sharing send your vehicles and records but not the pictures and receipts: a friend you share Vehicles with sees the records with a "picture on the owner's PC" box.</p>
+    <p>When you open someone else's shared Vehicles from the home page, it's read-only: nothing can be added or changed.</p>` }
+};
+function openGuide() {
+  const key = state.rec ? 'record' : state.view === 'vehicle' ? 'vehicle' : GUIDE[state.view] ? state.view : 'list';
+  HoardGuide.open({ label: 'Vehicles', title: GUIDE[key].title, html: GUIDE[key].html,
+    sections: [GUIDE.other], others: ['list', 'vehicle', 'record', 'log', 'mods', 'due', 'add'].filter(k => k !== key).map(k => GUIDE[k]) });
+}
+
+setView(!RO && !data.vehicles.length ? 'add' : 'list');
+renderStats();
+</script>
+</body>
+</html>
