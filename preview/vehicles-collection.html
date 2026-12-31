@@ -75,9 +75,10 @@
 <script>
 // Saved per user in the shared store (collector-store.js) under 'vehicles':
 //   { vehicles: [vehicle], closedShelves: ['road', 'mow', ...] }   // closedShelves = My Vehicles groups the user closed
-//   vehicle = { id, added, type, year, make, model, trim, nickname, color, vin, plate, plateState, regRenews, insurance,
+//   vehicle = { id, added, type, fuelType: ''|'gas'|'diesel', year, make, model, trim, nickname, color, vin, plate, plateState, regRenews, insurance,
 //               meter, unit: 'miles'|'km'|'hours'|'none', purchased, place, paid, notes,
 //               photos: [file], specs: { [specKey]: text }, extraSpecs: [{ id, label, value }],
+//               specLines: { [specKey]: true|false },   // lines the user added (true) or took off (false), against the defaults
 //               maintenance: [{ id, date, meter, kind, title, doneBy, parts, cost, notes, nextDate, nextMeter, receipts: [file] }],
 //               mods: [{ id, date, meter, title, brand, partNo, place, cost, doneBy, notes, receipts: [file] }] }
 //   file = { id, name, type: 'image'|'pdf', added }
@@ -131,6 +132,7 @@ function syncIfWaiting() {
 function fixVehicle(v) {
   ['photos', 'extraSpecs', 'maintenance', 'mods'].forEach(k => { if (!Array.isArray(v[k])) v[k] = []; });
   if (!v.specs || typeof v.specs !== 'object' || Array.isArray(v.specs)) v.specs = {};
+  if (!v.specLines || typeof v.specLines !== 'object' || Array.isArray(v.specLines)) v.specLines = {};
   v.maintenance.forEach(r => { if (!Array.isArray(r.receipts)) r.receipts = []; });
   v.mods.forEach(r => { if (!Array.isArray(r.receipts)) r.receipts = []; });
   return v;
@@ -156,36 +158,78 @@ const SHELVES = [['road', 'Cars & trucks'], ['off', 'ATVs & UTVs'], ['mow', 'Mow
 const UNITS = [['miles', 'Miles'], ['km', 'Kilometers'], ['hours', 'Hours'], ['none', 'No meter']];
 const UNIT_SHORT = { miles: 'mi', km: 'km', hours: 'hrs', none: '' };
 
-// Parts & specs: [key, label, hint, the kinds it shows for ('all' or a list)]. A filled-in line always shows.
+const FUELS = [['', 'Not set'], ['gas', 'Gas'], ['diesel', 'Diesel']];
+function fuelLabel(v) { return v.fuelType ? FUELS.find(f => f[0] === v.fuelType)?.[1] || '' : ''; }
+
+// Parts & specs: [key, label, hint, the kinds that get it by default, fuel]. fuel 'diesel' = only diesels get it by default,
+// 'gas' = everything that isn't a diesel (so also when no fuel type is picked). Kinds [] = only in the full list.
+// A filled-in line always shows. Never reuse or rename a key: saved values hang on it. Names only, no values: the right oil
+// or part depends on the exact year and engine.
 const ROAD = ['car', 'truck', 'suv'];
-const SPECS = [
-  ['oil', 'Engine oil', 'e.g. 5W-30 full synthetic', 'all'],
-  ['oilQty', 'Oil capacity', 'e.g. 6 qt with filter', 'all'],
-  ['oilFilter', 'Oil filter', 'e.g. Motorcraft FL-500S', 'all'],
-  ['airFilter', 'Air filter', 'part number', 'all'],
-  ['fuelFilter', 'Fuel filter', 'part number', 'all'],
-  ['cabinFilter', 'Cabin air filter', 'part number', [...ROAD, 'utv', 'tractor', 'heavy']],
-  ['plugs', 'Spark plugs', 'e.g. NGK BKR5E, gap .032"', 'all'],
-  ['fuel', 'Fuel', 'e.g. 87 octane, diesel, 50:1 mix', 'all'],
-  ['tires', 'Tire size', 'e.g. 275/65R18', 'all'],
-  ['tiresRear', 'Rear tire size (if different)', 'e.g. 25x10-12', ['motorcycle', 'atv', 'utv', 'mower', 'tractor', 'heavy']],
-  ['tirePsi', 'Tire pressure', 'e.g. 35 psi front / 38 rear', 'all'],
-  ['battery', 'Battery', 'e.g. Group 65, 750 CCA', 'all'],
-  ['wipers', 'Wiper blades', 'e.g. 22" driver, 20" passenger', [...ROAD, 'utv', 'tractor', 'heavy']],
-  ['bulbs', 'Headlight bulbs', 'e.g. H11 low, 9005 high', [...ROAD, 'motorcycle', 'atv', 'utv']],
-  ['trans', 'Transmission fluid', 'e.g. Mercon LV, 13 qt', 'all'],
-  ['gearOil', 'Gear oil / differentials', 'e.g. 75W-90 front and rear', ['truck', 'suv', 'atv', 'utv', 'tractor', 'heavy', 'boat']],
-  ['coolant', 'Coolant', 'e.g. Motorcraft Orange', 'all'],
-  ['brake', 'Brake fluid', 'e.g. DOT 3', [...ROAD, 'motorcycle', 'atv', 'utv', 'trailer']],
-  ['hydraulic', 'Hydraulic fluid', 'e.g. John Deere Hy-Gard', ['utv', 'mower', 'tractor', 'heavy']],
-  ['hydFilter', 'Hydraulic filter', 'part number', ['mower', 'tractor', 'heavy']],
-  ['blades', 'Mower blades', 'part number, how many', ['mower', 'tractor']],
-  ['deckBelt', 'Deck belt', 'part number', ['mower', 'tractor']],
-  ['driveBelt', 'Drive belt', 'part number', ['mower', 'atv', 'utv', 'other']],
-  ['grease', 'Grease', 'e.g. lithium EP2, every 10 hours', ['utv', 'mower', 'tractor', 'heavy', 'trailer']],
-  ['bearings', 'Wheel bearings', 'part number', ['trailer', 'boat']],
-  ['hitch', 'Hitch / ball size', 'e.g. 2 5/16" ball, 7-pin plug', ['truck', 'suv', 'trailer', 'tractor', 'utv']]
+const ENGINE = TYPES.map(t => t.key).filter(k => k !== 'trailer');
+const WHEELS = TYPES.map(t => t.key).filter(k => k !== 'boat');
+const SPEC_GROUPS = [
+  ['Engine', [
+    ['engine', 'Engine', 'e.g. 5.0L V8', ENGINE],
+    ['oil', 'Engine oil', 'e.g. weight and brand', ENGINE],
+    ['oilQty', 'Oil capacity', 'e.g. 6 qt with filter', ENGINE],
+    ['plugs', 'Spark plugs', 'e.g. NGK BKR5E, gap .032"', ENGINE, 'gas'],
+    ['glowPlugs', 'Glow plugs', 'part number', ENGINE, 'diesel'],
+    ['def', 'DEF (diesel exhaust fluid)', 'e.g. tank size', [...ROAD, 'tractor', 'heavy'], 'diesel'],
+    ['fuel', 'Fuel grade / mix', 'e.g. 87 octane, 50:1 mix', []],
+    ['fuelAdditive', 'Fuel additive', 'e.g. anti-gel, stabilizer', []],
+    ['coils', 'Ignition coils / wires', 'part number', []],
+    ['thermostat', 'Thermostat', 'part number', []]
+  ]],
+  ['Filters', [
+    ['oilFilter', 'Oil filter', 'e.g. Motorcraft FL-500S', ENGINE],
+    ['airFilter', 'Air filter', 'part number', ENGINE],
+    ['fuelFilter', 'Fuel filter', 'part number', ENGINE],
+    ['waterSep', 'Fuel/water separator', 'part number', ENGINE, 'diesel'],
+    ['ccvFilter', 'Crankcase vent filter', 'part number', []],
+    ['cabinFilter', 'Cabin air filter', 'part number', [...ROAD, 'utv', 'tractor', 'heavy']],
+    ['transFilter', 'Transmission filter', 'part number', []],
+    ['hydFilter', 'Hydraulic filter', 'part number', ['mower', 'tractor', 'heavy']]
+  ]],
+  ['Fluids and grease', [
+    ['trans', 'Transmission fluid', 'e.g. Mercon LV, 13 qt', ENGINE.filter(k => k !== 'boat')],
+    ['transferCase', 'Transfer case fluid', 'type and amount', []],
+    ['gearOil', 'Gear oil / differentials', 'e.g. 75W-90 front and rear', ['truck', 'suv', 'atv', 'utv', 'tractor', 'heavy', 'boat']],
+    ['coolant', 'Coolant', 'e.g. Motorcraft Orange', ENGINE.filter(k => k !== 'mower')],
+    ['brake', 'Brake fluid', 'e.g. DOT 3', [...ROAD, 'motorcycle', 'atv', 'utv']],
+    ['steering', 'Power steering fluid', 'type', []],
+    ['hydraulic', 'Hydraulic fluid', 'e.g. John Deere Hy-Gard', ['utv', 'mower', 'tractor', 'heavy']],
+    ['forkOil', 'Fork oil', 'weight and amount', []],
+    ['refrigerant', 'A/C refrigerant', 'type and amount', []],
+    ['grease', 'Grease', 'e.g. lithium EP2, every 10 hours', ['utv', 'mower', 'tractor', 'heavy', 'trailer']]
+  ]],
+  ['Tires, wheels and brakes', [
+    ['tires', 'Tire size', 'e.g. 275/65R18', WHEELS],
+    ['tiresRear', 'Rear tire size (if different)', 'e.g. 25x10-12', ['motorcycle', 'atv', 'utv', 'mower', 'tractor', 'heavy']],
+    ['tirePsi', 'Tire pressure', 'e.g. 35 psi front / 38 rear', WHEELS],
+    ['lugTorque', 'Lug nut size / torque', 'from the owner\'s manual', []],
+    ['pads', 'Brake pads / shoes', 'part number, front and rear', []],
+    ['rotors', 'Brake rotors / drums', 'part number, front and rear', []],
+    ['bearings', 'Wheel bearings', 'part number', ['trailer', 'boat']]
+  ]],
+  ['Electrical and wipers', [
+    ['battery', 'Battery', 'e.g. Group 65, 750 CCA', ENGINE],
+    ['bulbs', 'Headlight bulbs', 'e.g. H11 low, 9005 high', [...ROAD, 'motorcycle', 'atv', 'utv']],
+    ['lights', 'Tail / marker lights', 'part number', ['trailer']],
+    ['wipers', 'Wiper blades', 'e.g. 22" driver, 20" passenger', [...ROAD, 'utv', 'tractor', 'heavy']]
+  ]],
+  ['Belts, blades and hitch', [
+    ['serpentine', 'Serpentine belt', 'part number', ROAD],
+    ['timingBelt', 'Timing belt / chain', 'part number, when due', []],
+    ['driveBelt', 'Drive belt', 'part number', ['mower', 'atv', 'utv', 'other']],
+    ['deckBelt', 'Deck belt', 'part number', ['mower', 'tractor']],
+    ['blades', 'Mower blades', 'part number, how many', ['mower', 'tractor']],
+    ['chain', 'Chain and sprockets', 'e.g. 520, 114 links', ['motorcycle']],
+    ['prop', 'Propeller / impeller', 'size, part number', ['boat']],
+    ['hitch', 'Hitch / ball size', 'e.g. 2 5/16" ball, 7-pin plug', ['truck', 'suv', 'trailer', 'tractor', 'utv']]
+  ]]
 ];
+const SPECS = SPEC_GROUPS.flatMap(g => g[1]);
 
 const MAINT_KINDS = ['Oil change', 'Tire rotation', 'New tires', 'Brakes', 'Air filter', 'Fuel filter', 'Cabin air filter', 'Spark plugs', 'Battery',
   'Transmission service', 'Coolant', 'Hydraulic service', 'Grease / lube', 'Belts', 'Blades sharpened or replaced', 'Inspection', 'Registration',
@@ -194,7 +238,7 @@ const MAINT_KINDS = ['Oil change', 'Tire rotation', 'New tires', 'Brakes', 'Air 
 const state = {
   view: 'list', vid: null, tab: 'overview',
   listQ: '', logQ: '', logVid: '', logKind: '', modsQ: '', modsVid: '',
-  allSpecs: false,
+  specList: false,    // Parts & Specs: is Add from full list open?
   rec: null,          // the record being added or edited: { kind: 'maint'|'mod', vid, id, draft, addedFiles, removedFiles }
   camera: null        // { to: 'receipt' } or { to: 'photo', vid }
 };
@@ -233,7 +277,7 @@ function fmtMeter(n, v) {
   return x == null ? String(n) : `${x.toLocaleString()} ${UNIT_SHORT[unitOf(v)]}`;
 }
 function vText(v) {
-  return [vName(v), vSub(v), typeOf(v).label, v.color, v.vin, v.plate, v.plateState, v.notes, v.place, ...Object.values(v.specs), ...v.extraSpecs.map(s => `${s.label} ${s.value}`)].join(' ').toLowerCase();
+  return [vName(v), vSub(v), typeOf(v).label, fuelLabel(v), v.color, v.vin, v.plate, v.plateState, v.notes, v.place, ...Object.values(v.specs), ...v.extraSpecs.map(s => `${s.label} ${s.value}`)].join(' ').toLowerCase();
 }
 function sortByDate(list) { return [...list].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (num(b.meter) || 0) - (num(a.meter) || 0)); }
 function lastService(v) { return sortByDate(v.maintenance)[0] || null; }
@@ -533,6 +577,9 @@ function renderAdd() {
             <label class="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-700 bg-slate-800/60 cursor-pointer hover:border-sky-400 has-[:checked]:border-sky-400 has-[:checked]:bg-sky-900/40">
               <input type="radio" name="type" value="${t.key}" ${i === 0 ? 'checked' : ''} /> <span>${t.icon} ${esc(t.label)}</span></label>`).join('')}</div>
         </div>
+        <label class="flex flex-wrap items-center gap-2 text-sm text-slate-300 font-semibold">Fuel Type
+          <select name="fuelType" class="${INPUT} font-normal">${options(FUELS, '')}</select>
+          <span class="text-xs text-slate-500 font-normal">Picks which parts it starts with. Leave it for a trailer or anything electric.</span></label>
         <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <input name="year" inputmode="numeric" placeholder="Year (e.g. 2019)" class="${INPUT}" />
           <input name="make" placeholder="Make (e.g. Ford, Polaris, John Deere)" class="${INPUT}" />
@@ -551,7 +598,7 @@ function addVehicle(ev) {
   const f = ev.target;
   const type = f.type.value || 'car';
   const v = fixVehicle({
-    id: uid('veh'), added: today(), type,
+    id: uid('veh'), added: today(), type, fuelType: f.fuelType.value,
     year: f.year.value.trim(), make: f.make.value.trim(), model: f.model.value.trim(), nickname: f.nickname.value.trim(),
     vin: f.vin.value.trim().toUpperCase(), plate: f.plate.value.trim().toUpperCase(), meter: f.meter.value.trim(), unit: TYPE[type].unit,
     trim: '', color: '', plateState: '', regRenews: '', insurance: '', purchased: '', place: '', paid: '', notes: ''
@@ -576,7 +623,7 @@ function renderVehicle() {
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2 text-xs"><span class="px-1.5 py-0.5 rounded bg-slate-800 border border-sky-500/40 text-sky-200 font-semibold">${t.icon} ${esc(t.label)}</span>${v.plate ? `<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-900 font-mono font-bold">${esc(v.plate)}</span>` : ''}${v.vin ? `<span class="font-mono text-slate-400">${esc(v.vin)}</span>` : ''}</div>
           <h2 class="text-3xl font-black leading-tight">${esc(vName(v))}</h2>
-          <div class="text-slate-400 text-sm">${esc([vSub(v), fmtMeter(v.meter, v)].filter(Boolean).join(' · '))}</div>
+          <div class="text-slate-400 text-sm">${esc([vSub(v), fuelLabel(v), fmtMeter(v.meter, v)].filter(Boolean).join(' · '))}</div>
         </div>
       </div>
       <div class="flex flex-wrap gap-2 border-b border-slate-800 pb-2">
@@ -593,10 +640,13 @@ function setField(vid, field, value) {
   v[field] = typeof value === 'string' ? value.trim() : value;
   if (field === 'vin' || field === 'plate') v[field] = v[field].toUpperCase();
   save();
-  if (['type', 'unit', 'nickname', 'year', 'make', 'model', 'trim', 'plate', 'vin', 'meter'].includes(field)) render();
+  if (['type', 'fuelType', 'unit', 'nickname', 'year', 'make', 'model', 'trim', 'plate', 'vin', 'meter'].includes(field)) render();
 }
 function field(v, f, label, attrs = '', cls = '') {
   return `<label class="block text-xs text-slate-400 ${cls}">${label}<input ${RO ? 'disabled' : ''} ${attrs} value="${esc(v[f] || '')}" onchange="setField('${esc(v.id)}', '${f}', this.value)" class="mt-1 w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white" /></label>`;
+}
+function fuelSelect(v) {
+  return `<label class="block text-xs text-slate-400">Fuel Type<select ${RO ? 'disabled' : ''} onchange="setField('${esc(v.id)}', 'fuelType', this.value)" class="mt-1 w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">${options(FUELS, v.fuelType || '')}</select></label>`;
 }
 function renderOverview(v) {
   const dis = RO ? 'disabled' : '';
@@ -612,7 +662,8 @@ function renderOverview(v) {
             ${field(v, 'year', 'Year', 'inputmode="numeric"')}
             ${field(v, 'make', 'Make')}
             ${field(v, 'model', 'Model')}
-            ${field(v, 'trim', 'Trim / engine', 'placeholder="e.g. XLT 5.0L V8"')}
+            ${field(v, 'trim', 'Trim', 'placeholder="e.g. XLT"')}
+            ${fuelSelect(v)}
             ${field(v, 'nickname', 'Nickname', 'placeholder="optional"')}
             ${field(v, 'color', 'Color')}
             ${field(v, 'meter', unitOf(v) === 'hours' ? 'Hours now' : unitOf(v) === 'km' ? 'Kilometers now' : unitOf(v) === 'none' ? 'Meter' : 'Miles now', `inputmode="numeric" ${unitOf(v) === 'none' ? 'disabled' : ''}`)}
@@ -717,7 +768,22 @@ function deleteVehicle(vid) {
 }
 
 // ---- Parts & specs ----
-function specShows(v, [key, , , types]) { return state.allSpecs || types === 'all' || types.includes(v.type) || !!v.specs[key]; }
+function specDefault(v, [, , , kinds, fuel]) {
+  return kinds.includes(TYPE[v.type] ? v.type : 'other') && (!fuel || (fuel === 'diesel') === (v.fuelType === 'diesel'));
+}
+function specShows(v, s) { return !!v.specs[s[0]] || (v.specLines[s[0]] ?? specDefault(v, s)); }
+// Adds a line from the full list, or takes an empty one off. Only a choice that differs from the default is kept.
+function setSpecLine(vid, key, on) {
+  const v = vehicle(vid);
+  if (!v || RO || (!on && v.specs[key])) return;
+  if (on === specDefault(v, SPECS.find(s => s[0] === key))) delete v.specLines[key]; else v.specLines[key] = on;
+  save();
+  // Keep the full list where it is on screen, so several lines can be added in a row.
+  const top = () => document.getElementById('specList')?.getBoundingClientRect().top || 0;
+  const before = top();
+  render();
+  window.scrollBy(0, top() - before);
+}
 function setSpec(vid, key, value) {
   const v = vehicle(vid);
   if (!v || RO) return;
@@ -746,14 +812,21 @@ function removeExtraSpec(vid, sid) {
 function renderSpecs(v) {
   const dis = RO ? 'disabled' : '';
   const shown = SPECS.filter(s => specShows(v, s));
-  const hidden = SPECS.length - shown.length;
+  const more = SPEC_GROUPS.map(([name, list]) => [name, list.filter(s => !specShows(v, s))]).filter(g => g[1].length);
+  const kind = typeOf(v).label;
   return `
     <div class="space-y-4 max-w-6xl">
-      <p class="text-slate-400 text-sm">What this ${esc(typeOf(v).label.toLowerCase())} takes, so you buy the right part. Type in a box; it saves when you click away. Part numbers, sizes and amounts all fit.</p>
-      <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3 rounded-2xl border border-slate-700 bg-slate-900/60 p-4">
-        ${shown.map(([k, l, hint]) => `<label class="block text-xs text-slate-400">${esc(l)}<input ${dis} value="${esc(v.specs[k] || '')}" placeholder="${esc(hint)}" onchange="setSpec('${esc(v.id)}', '${k}', this.value)" class="mt-1 w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white" /></label>`).join('')}
+      <div class="flex flex-wrap items-end gap-x-4 gap-y-2">
+        <div class="w-36 shrink-0">${fuelSelect(v)}</div>
+        <p class="text-slate-400 text-sm flex-1 min-w-[16rem]">${v.fuelType || v.type === 'trailer' ? `The usual lines for: <b>${esc([fuelLabel(v), kind].filter(Boolean).join(' '))}</b>.` : '<b class="text-amber-300">Pick Gas or Diesel</b> to get the right lines.'} Type in a box; it saves when you click away. ✕ takes off an empty line you don't need.</p>
       </div>
-      ${hidden || state.allSpecs ? `<button onclick="state.allSpecs=!state.allSpecs; render()" class="text-sm text-sky-300 hover:text-sky-200 underline">${state.allSpecs ? 'Show only the usual lines for this kind' : `Show ${hidden} more lines (for other kinds of vehicles)`}</button>` : ''}
+      <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3 rounded-2xl border border-slate-700 bg-slate-900/60 p-4">
+        ${shown.map(([k, l, hint]) => `<div class="relative"><label for="spec-${k}" class="block text-xs text-slate-400 pr-6">${esc(l)}</label><input id="spec-${k}" ${dis} value="${esc(v.specs[k] || '')}" placeholder="${esc(hint)}" onchange="setSpec('${esc(v.id)}', '${k}', this.value)" class="peer mt-1 w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white" /><button data-edit onclick="setSpecLine('${esc(v.id)}', '${k}', false)" class="invisible peer-placeholder-shown:visible absolute -top-1 right-0 px-2 py-0.5 text-xs text-slate-500 hover:text-rose-400" title="Take this line off" aria-label="Take off ${esc(l)}">✕</button></div>`).join('')}
+      </div>
+      ${more.length ? `<section id="specList" data-edit class="rounded-2xl border border-slate-700 bg-slate-900/60">
+        <button onclick="state.specList=!state.specList; render()" aria-expanded="${state.specList}" class="w-full p-4 text-left font-bold text-lg flex items-center gap-2"><span class="text-slate-400 text-sm">${state.specList ? '▼' : '▶'}</span>Add from full list <span class="text-sm font-normal text-slate-400">${more.reduce((n, g) => n + g[1].length, 0)} more</span></button>
+        ${state.specList ? `<div class="px-4 pb-4 space-y-3">${more.map(([name, list]) => `<div><div class="text-xs text-slate-400 mb-1">${esc(name)}</div><div class="flex flex-wrap gap-2">${list.map(([k, l]) => `<button onclick="setSpecLine('${esc(v.id)}', '${k}', true)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sm">+ ${esc(l)}</button>`).join('')}</div></div>`).join('')}</div>` : ''}
+      </section>` : ''}
       <section class="rounded-2xl border border-slate-700 bg-slate-900/60 p-4 space-y-2">
         <h3 class="font-bold text-lg">Your own lines</h3>
         <p class="text-xs text-slate-500">Anything else: paint code, key number, PTO shaft, bucket teeth, fuse box...</p>
@@ -1137,8 +1210,14 @@ const GUIDE = {
   vehicle: { title: 'A vehicle', html: `
     <p>One vehicle, in four tabs. Everything saves as soon as you click out of a box.</p>
     <ul>
-      <li><b>Details</b>: kind, year, make, model, trim, nickname, color, miles or hours now (pick <b>Counts in</b>: miles, kilometers, hours, or no meter for a trailer), VIN / serial number, plate and state, registration renewal date, insurance, and what you paid. <b>Pictures</b>: 📎 Add file or 📷 Take picture; the first one is shown on the tile (<b>Use on tile</b> changes it). On the right: what's coming up, what you've spent, and the parts you filled in.</li>
-      <li><b>Parts & Specs</b>: what it takes, such as engine oil and how much, oil, air, fuel and cabin filters, spark plugs, tire size and pressure, battery, wiper blades, bulbs, fluids, belts, mower blades. The lines change with the kind of vehicle (a mower gets blades and deck belt, a tractor hydraulic fluid and grease); <b>Show more lines</b> shows them all. Add anything else under <b>Your own lines</b>.</li>
+      <li><b>Details</b>: kind, year, make, model, trim, <b>Fuel Type</b> (Gas or Diesel; leave it on Not set for a trailer or anything electric), nickname, color, miles or hours now (pick <b>Counts in</b>: miles, kilometers, hours, or no meter for a trailer), VIN / serial number, plate and state, registration renewal date, insurance, and what you paid. <b>Pictures</b>: 📎 Add file or 📷 Take picture; the first one is shown on the tile (<b>Use on tile</b> changes it). On the right: what's coming up, what you've spent, and the parts you filled in.</li>
+      <li><b>Parts & Specs</b>: the engine and what it takes, such as oil, filters, tires, battery, fluids and belts. The kind of vehicle and its <b>Fuel Type</b> choose the lines it starts with: a gas truck gets spark plugs, a diesel one glow plugs, DEF and a fuel/water separator, a mower blades and a deck belt. Hoard only gives the names; you fill in what your vehicle takes.
+        <ul>
+          <li><b>Add from full list</b>: opens every other line Hoard knows; click one to add it to this vehicle.</li>
+          <li><b>✕</b> on an empty line takes it off this vehicle. It's in the full list if you want it back.</li>
+          <li><b>Your own lines</b>: type a name and value for anything else.</li>
+          <li>Changing the kind or fuel type changes the usual lines, but a line you filled in always stays.</li>
+        </ul></li>
       <li><b>Maintenance</b>: every service and repair, newest first, with the total spent. <b>+ Add maintenance</b> opens a form; click a row to see it, add receipts, change it or delete it.</li>
       <li><b>Mods</b>: everything you've added or changed, with brand, part number, where you bought it and cost. <b>+ Add a mod</b> works the same way.</li>
       <li><b>Delete this vehicle</b> (bottom of Details) removes it with all its records, receipts and pictures, after asking.</li>
@@ -1166,7 +1245,7 @@ const GUIDE = {
       <li>Click a line to open that record.</li>
     </ul>` },
   add: { title: 'Add a Vehicle', html: `
-    <p>Pick what kind it is (car, truck, SUV / van, motorcycle, ATV, UTV, lawn mower, tractor, heavy machinery, trailer, boat or other), fill in what you know, and click <b>Add vehicle</b>. It opens right away so you can add pictures, parts, maintenance and mods. Everything can be changed later on its Details tab.</p>` },
+    <p>Pick what kind it is (car, truck, SUV / van, motorcycle, ATV, UTV, lawn mower, tractor, heavy machinery, trailer, boat or other), choose <b>Gas</b> or <b>Diesel</b> under Fuel Type, fill in what you know, and click <b>Add vehicle</b>. It opens right away so you can add pictures, parts, maintenance and mods. Everything can be changed later on its Details tab.</p>` },
   other: { title: 'Pictures and receipts on all your devices', html: `
     <p>When you're signed in to your online account (home page, <b>Account</b>), pictures and receipts sync like the rest of Hoard: add one on your phone and it shows on your PC, and the other way around.</p>
     <ul>
