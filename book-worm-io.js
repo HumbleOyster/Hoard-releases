@@ -6,6 +6,7 @@
 // columns ignored), or the older tab-separated "[LIBRARY]" .xls export.
 //
 // Import never replaces saved data: it only adds books that aren't already there.
+// Single comic issues have type "Comic issue" plus issue, variant and store columns; their photos aren't in the file.
 // Rows that repeat on purpose (two editions of the same book) are kept as separate copies,
 // and importing the same file twice doesn't double them.
 (function () {
@@ -120,6 +121,10 @@
         loaned: ['loaned', 'lent'],
         id: ['id', 'book id'],
         cover: ['cover', 'cover url', 'coverdata'],
+        type: ['type'],
+        issue: ['issue', 'issue number', 'issue #', 'issue no'],
+        variant: ['variant', 'cover variant', 'variant description'],
+        store: ['store', 'shop'],
     };
 
     function mapHeader(headerRow) {
@@ -134,6 +139,27 @@
 
     function emptyLoan() {
         return { status: false, type: 'external', name: '', userId: '' };
+    }
+
+    // ---- Single comic issues (comic-issue.js) ----
+
+    const isComic = b => b?.kind === 'comic';
+
+    // The name to show: "Dungeon Crawler Carl #1" for a comic issue, the title for a book.
+    function displayTitle(b) {
+        const title = b?.title || '';
+        if (!isComic(b) || !b.issue) return title;
+        return `${title} ${/^[\d½¼¾-]/.test(b.issue) ? '#' : ''}${b.issue}`;
+    }
+
+    // "Foil cover · Third Eye Comics"
+    const comicDetail = b => (isComic(b) ? [b.variant, b.store].filter(Boolean).join(' · ') : '');
+
+    // The same issue with the same cover from the same store: { owned, wished }, leaving out the one with this id.
+    function sameComic(data, comic, exceptId) {
+        const key = b => [b.title, b.issue, b.variant, b.store].map(s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ')).join('::');
+        const find = list => (list || []).find(b => isComic(b) && b.id !== exceptId && key(b) === key(comic)) || null;
+        return { owned: find(data.books), wished: find(data.wishlist) };
     }
 
     function parseCover(raw) {
@@ -175,6 +201,11 @@
             };
             if (loanedTo || ['1', 'yes', 'y', 'true'].includes(loanedRaw)) {
                 book.loaned = { status: true, type: 'external', name: loanedTo, userId: '' };
+            }
+            // A comic issue: Hoard's own export says so; other comic lists have an issue number and no ISBN.
+            const issue = unwrapExcelText(get(r, 'issue')).replace(/^#\s*/, '');
+            if (/^comic/i.test(get(r, 'type')) || (issue && !book.isbn)) {
+                Object.assign(book, { kind: 'comic', issue, variant: get(r, 'variant'), store: get(r, 'store'), photo: null });
             }
             if (/^wish/i.test(get(r, 'list'))) out.wishlist.push(book);
             else out.books.push(book);
@@ -226,7 +257,8 @@
 
     function copyKey(b) {
         const norm = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
-        return [norm(b.title), norm(b.author), norm(b.isbn), (b.tags || []).map(norm).sort().join(',')].join('::');
+        return [norm(b.title), norm(b.author), norm(b.isbn), (b.tags || []).map(norm).sort().join(','),
+            ...(isComic(b) ? ['comic', norm(b.issue), norm(b.variant), norm(b.store)] : [])].join('::');
     }
 
     // Adds the imported books to `data` (the saved Book Worm data) without removing anything.
@@ -279,7 +311,7 @@
 
     // ---- Export ----------------------------------------------------------------------------
 
-    const EXPORT_HEADER = ['title', 'author', 'isbn', 'series', 'tags', 'list', 'collections', 'loaned', 'loaned to', 'id', 'cover'];
+    const EXPORT_HEADER = ['title', 'author', 'isbn', 'series', 'tags', 'list', 'collections', 'loaned', 'loaned to', 'id', 'cover', 'type', 'issue', 'variant', 'store'];
 
     function toCsv(data) {
         const colNames = id => Object.values(data.collections || {})
@@ -289,6 +321,8 @@
             list === 'Library' ? colNames(b.id) : '',
             b.loaned?.status ? 'yes' : '', b.loaned?.status ? (b.loaned.name || '') : '',
             b.id, (b.coverId || b.coverUrl) ? `${b.coverId || ''}||${b.coverUrl || ''}` : '',
+            // As text, or Excel turns issue 1/2 into a date.
+            ...(isComic(b) ? ['Comic issue', /^\d+$/.test(b.issue) && !/^0\d/.test(b.issue) ? b.issue : excelText(b.issue), b.variant || '', b.store || ''] : ['', '', '', '']),
         ];
         const lines = [EXPORT_HEADER]
             .concat((data.books || []).map(b => row(b, 'Library')))
@@ -300,7 +334,7 @@
     // ---- Covers ----------------------------------------------------------------------------
 
     function needsCover(b) {
-        return !b.coverId && !b.coverUrl && !b.coverChecked;
+        return !isComic(b) && !b.coverId && !b.coverUrl && !b.coverChecked; // a comic's cover is the owner's photo
     }
 
     function cleanGoogleImage(url) {
@@ -385,15 +419,53 @@
         return { title: info.title, author: info.authors?.[0] || '', series: '', coverId: null, coverUrl: image ? cleanGoogleImage(image) : null };
     }
 
-    // { title, author, series, coverId, coverUrl }, or null when neither site knows the ISBN. Throws when Open Library
-    // couldn't be reached and Google Books didn't have it. (Google often refuses requests, so its errors don't count.)
-    async function lookupIsbn(isbn, fetchFn) {
+    // Comic shop exclusives often aren't on the book sites. Third Eye Comics (a Shopify shop) lists graphic novels under
+    // their ISBN. No CORS header: main.js adds one on Windows, webapp.js goes through the relay.
+    const COMIC_SHOP = 'https://shop.thirdeyecomics.com';
+    // "DUNGEON CRAWLER CARL TP VOL 02 DIRECT MARKET EDITION CVR (Release Date: 10/07/2026)" →
+    // { series: 'Dungeon Crawler Carl', title: 'Dungeon Crawler Carl, Vol. 2 (Direct Market Edition Cover)' }
+    function shopTitle(raw) {
+        let t = String(raw || '').replace(/\((release date|mr|o\/a|c)\b[^)]*\)/gi, ' ').replace(/\s+/g, ' ').trim();
+        if (t === t.toUpperCase()) {
+            t = t.toLowerCase().replace(/(^|[\s(:/-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase())
+                .replace(/(?<=\S )(A|An|And|At|By|For|From|In|Of|On|Or|The|To|With)(?= )/g, (w) => w.toLowerCase());
+        }
+        t = t.replace(/\bLcsd\b/gi, 'Local Comic Shop Day').replace(/\bCvr\b/gi, 'Cover');
+        const m = t.match(/^(.+?),?\s+(?:(?:TPB?|HC|GN|SC)\s+)?Vol(?:ume)?\.?\s*0*(\d+)\b\s*(.*)$/i);
+        if (!m) return { title: t.replace(/\s+(TPB?|HC|GN|SC)$/i, ''), series: '' };
+        const rest = m[3].replace(/^(TPB?|HC|GN|SC)\b\s*/i, '').trim();
+        return { title: `${m[1]}, Vol. ${m[2]}${rest ? (/^[(:]/.test(rest) ? ` ${rest}`.replace(' :', ':') : ` (${rest})`) : ''}`, series: m[1] };
+    }
+    async function comicShopBook(isbn, fetchFn) {
+        const url = `${COMIC_SHOP}/search/suggest.json?q=${isbn}&resources[type]=product&resources[limit]=1&resources[options][fields]=variants.barcode&resources[options][unavailable_products]=show`;
+        const hit = (await getJson(url, fetchFn)).resources?.results?.products?.[0];
+        if (!hit?.title) return null;
+        const { title, series } = shopTitle(hit.title);
+        // The shop doesn't name the author. Open Library may know them from another edition with exactly this title.
+        let author = '';
+        try {
+            const same = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+            const plain = series || title.replace(/[:(].*$/, '').trim();
+            const docs = (await getJson(`https://openlibrary.org/search.json?${new URLSearchParams({ title: plain, limit: '5', fields: 'title,author_name' })}`, fetchFn)).docs || [];
+            const names = new Set(docs.filter(d => same(d.title) === same(plain) && d.author_name?.[0]).map(d => d.author_name[0]));
+            if (names.size === 1) author = [...names][0];
+        } catch { /* it can be typed in */ }
+        const image = String(hit.image || '');
+        return { title, author, series, coverId: null, coverUrl: /^https:/.test(image) ? `${image}${image.includes('?') ? '&' : '?'}width=400` : null, source: 'Third Eye Comics' };
+    }
+
+    // { title, author, series, coverId, coverUrl, source (a shop) }, or null when no site knows the ISBN. Throws when Open Library
+    // couldn't be reached and Google Books didn't have it. Google often refuses requests; then notes.googleFailed is set, so
+    // the page doesn't claim that Google doesn't know the book.
+    async function lookupIsbn(isbn, fetchFn, notes = {}) {
         let book = null, failed = null;
         try { book = await openLibraryBook(isbn, fetchFn); } catch (err) { failed = err; }
         if (book && (book.coverId && book.author)) return book;
         let other = null;
-        try { other = await googleBook(isbn, fetchFn); } catch { /* Open Library's answer stands */ }
+        try { other = await googleBook(isbn, fetchFn); } catch { notes.googleFailed = true; /* Open Library's answer stands */ }
         if (book) return { ...book, author: book.author || other?.author || '', coverUrl: book.coverId ? null : other?.coverUrl || null };
+        if (other) return other;
+        try { other = await comicShopBook(isbn, fetchFn); } catch { notes.shopFailed = true; }
         if (!other && failed) throw failed;
         return other;
     }
@@ -403,7 +475,7 @@
     function findSaved(data, isbn, book) {
         const has = b => isbn13(b.isbn) === isbn;
         const norm = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-        const same = b => book && norm(b.title) === norm(book.title) && norm(b.author) === norm(book.author);
+        const same = b => book && !isComic(b) && norm(b.title) === norm(book.title) && norm(b.author) === norm(book.author);
         return {
             owned: (data.books || []).filter(has),
             wished: (data.wishlist || []).find(has) || (data.wishlist || []).find(same) || null,
@@ -411,7 +483,7 @@
         };
     }
 
-    const api = { isbn13, lookupIsbn, findSaved, parseCsv, cleanIsbn, guessSeries, readImport, mergeImport, toCsv, needsCover, findCover };
+    const api = { isComic, displayTitle, comicDetail, sameComic, isbn13, lookupIsbn, shopTitle, findSaved, parseCsv, cleanIsbn, guessSeries, readImport, mergeImport, toCsv, needsCover, findCover };
     if (typeof window !== 'undefined') window.BookWormIO = api;
     if (typeof module !== 'undefined') module.exports = api;
 })();

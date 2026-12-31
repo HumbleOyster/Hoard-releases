@@ -1,9 +1,11 @@
 // Book Worm: scan a book's barcode with the camera (window.BookScan). The back camera's picture is read a few times a
-// second by barcode-reader.js (loaded the first time, because Safari has no barcode reader of its own), the ISBN is
+// second by barcode-reader.js (loaded the first time, because Safari has no barcode reader of its own) and, when that finds
+// nothing, by blurry-isbn.js, which can read the blurry or tiny barcodes a PC webcam gives. The ISBN is
 // looked up (BookWormIO.lookupIsbn), and one tap puts the book in the library or on the wish list, then the camera goes
 // on for the next book. Without a camera: a photo of the barcode, or the ISBN typed in.
 //
-//   BookScan.open({ load, save, makeId, changed })   load() / save(data): the Book Worm data; changed(): redraw the page
+//   BookScan.open({ load, save, makeId, changed, addComic })   load() / save(data): the Book Worm data; changed(): redraw the page;
+//   addComic(): the form for a single comic issue, offered when a store barcode is read
 (function () {
     const READ_EVERY = 120;   // ms between looks at the camera picture
     const SIZE = 1440;        // the most pixels across that are read; newer iPhones can't focus close up, so bars come out thin
@@ -12,6 +14,7 @@
     const btn = (act, text, look) => `<button type="button" data-act="${act}" class="px-4 py-3 rounded-lg font-semibold ${look}">${text}</button>`;
     const MAIN = 'bg-indigo-600 hover:bg-indigo-500';
     const SIDE = 'bg-slate-700 hover:bg-slate-600';
+    const FIELD = 'w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600';
 
     let page = null;      // what the page passed to open()
     let box = null;       // the pop-up; null while closed
@@ -20,13 +23,18 @@
     let lookup = 0;       // the same for ISBN look-ups
     let scanning = false; // the camera picture is being read (not while a book is on screen)
     let ignore = '';      // the barcode just handled, until it leaves the picture
+    let ignoreSeen = 0;   // when either reader last saw that one
+    let seen = 0;         // when the quick reader last read a barcode
     let found = null;     // { isbn, book }: the book on screen
     let undo = null;      // puts back what the last tap changed
 
     const el = (name) => box.querySelector(`[data-el="${name}"]`);
     const show = (name, yes) => el(name).classList.toggle('hidden', !yes);
     const say = (text, bad) => { el('status').textContent = text; el('status').className = `text-sm text-center ${bad ? 'text-amber-300' : 'text-slate-300'}`; };
-    const AIM = 'Hold the phone about 8 inches (20 cm) from the barcode on the back of the book.';
+    const touch = () => window.matchMedia('(pointer: coarse)').matches;
+    const aim = () => (touch() ? 'Hold the phone about 8 inches (20 cm) from the barcode on the back of the book.'
+        : 'Hold the back of the book up to the camera, about 8 inches (20 cm) away, with the barcode in the box. Good light helps.');
+    const SLOW = "Nothing read yet. Hold the book still for a moment, turn it so no light shines on the barcode, and try a bit closer or farther away. You can also type the number that starts with 978.";
 
     // ---- Reading barcodes ----
     let reader = null;
@@ -40,14 +48,17 @@
         });
         return reader;
     }
-    const canvas = document.createElement('canvas');
-    // Reads part of a picture (a video frame or a photo), drawn at w x h.
-    async function read(source, sx, sy, sw, sh, w, h) {
-        const zxing = await loadReader();
+    // Part of a picture (a video frame or a photo), drawn at w x h.
+    function pixels(source, sx, sy, sw, sh, w, h) {
         canvas.width = w; canvas.height = h;
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         ctx.drawImage(source, sx, sy, sw, sh, 0, 0, w, h);
-        const hits = await zxing.readBarcodes(ctx.getImageData(0, 0, w, h), { formats: FORMATS, tryHarder: true, tryRotate: true, maxNumberOfSymbols: 4 });
+        return ctx.getImageData(0, 0, w, h);
+    }
+    const canvas = document.createElement('canvas');
+    async function read(...part) {
+        const zxing = await loadReader();
+        const hits = await zxing.readBarcodes(pixels(...part), { formats: FORMATS, tryHarder: true, tryRotate: true, maxNumberOfSymbols: 4 });
         const codes = hits.filter((x) => x.isValid).map((x) => x.text.replace(/\D/g, ''));
         // A book can carry a price barcode next to the ISBN one.
         return codes.find((c) => BookWormIO.isbn13(c)) || codes[0] || '';
@@ -72,16 +83,17 @@
         const track = stream.getVideoTracks()[0];
         const caps = track.getCapabilities ? track.getCapabilities() : {};
         show('light', !!caps.torch);
+        if (caps.focusMode && caps.focusMode.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
         el('light').dataset.on = '';
         const video = el('video');
         video.srcObject = stream;
         video.play().catch(() => {});
-        say(AIM);
+        say(aim());
         try { await loadReader(); } catch (e) {
             if (run === cameraRun && box) { stopCamera(); show('camera', false); show('again', true); say(`${e.message} Check the internet connection, then try again.`, true); }
             return;
         }
-        if (run === cameraRun && box) loop(run, video);
+        if (run === cameraRun && box) { loop(run, video); blurryLoop(run, video); }
     }
     function stopCamera() {
         cameraRun++;
@@ -99,22 +111,42 @@
     // Looks at the middle square of the picture, which is also what's on screen. A square, because Home Screen apps on
     // iOS 26 can get the camera picture turned sideways; the reader finds barcodes in both directions.
     async function loop(run, video) {
-        let last = '', gone = 0;
+        let last = '', since = Date.now();
         while (run === cameraRun && box) {
             await new Promise((r) => setTimeout(r, READ_EVERY));
             const side = Math.min(video.videoWidth, video.videoHeight);
-            if (!scanning || !side || run !== cameraRun) continue;
+            if (!scanning || !side || run !== cameraRun) { since = Date.now(); continue; }
+            if (Date.now() - Math.max(since, ignoreSeen) > 12000) { say(SLOW, true); since = Infinity; }
             let code = '';
             try { code = await read(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, Math.min(side, SIZE), Math.min(side, SIZE)); }
             catch (e) { console.warn('Could not read the camera picture', e); }
             if (!scanning || run !== cameraRun || !box) continue;
-            if (!code) { if (++gone > 8) ignore = ''; last = ''; continue; }
-            gone = 0;
-            if (code === ignore) continue;
+            if (ignore && Date.now() - ignoreSeen > 4000) ignore = '';
+            if (!code) { last = ''; continue; }
+            seen = Date.now();
+            if (code === ignore) { ignoreSeen = seen; continue; }
             // The same number twice in a row, so one misread picture can't pick the wrong book.
             if (code !== last) { last = code; continue; }
             last = '';
             onCode(code);
+        }
+    }
+    // The same square again for blurry pictures, beside the page (it takes a few tenths of a second): as it is, then at half
+    // size, which suits a barcode held close. Two of the last few answers have to be the same.
+    async function blurryLoop(run, video) {
+        let small = false, answers = [];
+        while (run === cameraRun && box) {
+            await new Promise((r) => setTimeout(r, READ_EVERY));
+            const side = Math.min(video.videoWidth, video.videoHeight);
+            // Not while the quick reader is reading something: it has the better picture.
+            if (!scanning || !side || Date.now() - seen < 1500) { answers = []; continue; }
+            const size = Math.round(Math.min(side, 1080) / (small ? 2 : 1));
+            small = !small;
+            const code = await BlurryIsbn.readAside(pixels(video, (video.videoWidth - side) / 2, (video.videoHeight - side) / 2, side, side, size, size), 700);
+            if (!scanning || run !== cameraRun || !box) { answers = []; continue; }
+            if (code && code === ignore) { ignoreSeen = Date.now(); continue; }
+            answers = [...answers, code].slice(-5);
+            if (code && answers.filter((c) => c === code).length > 1) { answers = []; onCode(code); }
         }
     }
     async function toggleLight() {
@@ -136,6 +168,11 @@
                 const code = await read(img, 0, 0, img.naturalWidth, img.naturalHeight, Math.round(img.naturalWidth * k), Math.round(img.naturalHeight * k));
                 if (code) { onCode(code); return; }
             }
+            for (const max of [1400, 700]) {
+                const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+                const code = await BlurryIsbn.readAside(pixels(img, 0, 0, img.naturalWidth, img.naturalHeight, Math.round(img.naturalWidth * k), Math.round(img.naturalHeight * k)), 4000);
+                if (code) { onCode(code); return; }
+            }
             say("No barcode found in that photo. Get the whole barcode in the picture, sharp and close up, or type the ISBN.", true);
         } catch (e) { console.warn(e); say("That photo couldn't be read. Try another one, or type the ISBN.", true); }
         finally { URL.revokeObjectURL(url); }
@@ -144,24 +181,27 @@
     // ---- From barcode to book ----
     function onCode(code) {
         ignore = code;
+        ignoreSeen = Date.now();
         const isbn = BookWormIO.isbn13(code);
         if (isbn) { lookUp(isbn); return; }
         show('done', false);
-        say("That's a store barcode, not the book's ISBN. Look for a barcode that starts with 978 (on older paperbacks it's often inside the front cover), or type the ISBN.", true);
+        say("That's a store barcode, not the book's ISBN. Look for a barcode that starts with 978 (on older paperbacks it's often inside the front cover), or type the ISBN. A single comic issue has no ISBN: add it with the button below.", true);
+        show('comic', true);
     }
     async function lookUp(isbn) {
         const run = ++lookup;
         scanning = false;
         undo = null;
-        show('done', false);
+        show('done', false); show('comic', false);
         show('scan', false); show('result', true);
         el('result').innerHTML = `<p class="py-10 text-center text-slate-300">Looking up ${esc(isbn)}…</p>`;
         let book = null, offline = false;
-        try { book = await BookWormIO.lookupIsbn(isbn, (url) => fetch(url)); }
+        const notes = {};
+        try { book = await BookWormIO.lookupIsbn(isbn, (url) => fetch(url), notes); }
         catch (e) { console.warn('ISBN lookup failed', e); offline = true; }
         if (run !== lookup || !box) return;
         found = { isbn, book };
-        if (book) drawBook(); else drawForm(offline);
+        if (book) drawBook(); else drawForm(offline, notes);
     }
     function drawBook() {
         const { isbn, book } = found;
@@ -175,9 +215,13 @@
             ${note ? `<p class="mb-3 px-3 py-2 rounded-lg border text-sm font-semibold ${looks[note[0]]}">${esc(note[1])}</p>` : ''}
             <div class="flex gap-4">
                 ${cover ? `<img src="${esc(cover)}" alt="" class="w-28 h-40 shrink-0 object-cover rounded-lg bg-slate-800">` : '<div class="w-28 h-40 shrink-0 rounded-lg bg-slate-800 flex items-center justify-center text-4xl">📖</div>'}
-                <div class="min-w-0">
+                <div class="min-w-0 flex-1">
+                    ${book.source ? `
+                    <p class="mb-2 text-sm text-slate-400">Found at ${esc(book.source)}, a comic shop. Check the title and author:</p>
+                    <textarea data-el="title" rows="3" aria-label="Title" class="${FIELD}">${esc(book.title)}</textarea>
+                    <input data-el="author" value="${esc(book.author)}" placeholder="Author" aria-label="Author" class="${FIELD} mt-2">` : `
                     <h3 class="text-lg font-bold">${esc(book.title)}</h3>
-                    <p class="text-slate-300">${esc(book.author || 'Unknown author')}</p>
+                    <p class="text-slate-300">${esc(book.author || 'Unknown author')}</p>`}
                     ${book.series ? `<p class="mt-1 text-sm text-slate-400">${esc(book.series)}</p>` : ''}
                     <p class="mt-1 text-sm text-slate-400">ISBN ${esc(isbn)}</p>
                 </div>
@@ -189,24 +233,25 @@
             </div>`;
     }
     // Neither site knows the ISBN, or there's no internet: the title and author can be typed in.
-    function drawForm(offline) {
-        const field = 'w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600';
+    function drawForm(offline, notes) {
+        const silent = [notes.googleFailed && 'Google Books', notes.shopFailed && 'Third Eye Comics'].filter(Boolean);
         el('result').innerHTML = `
-            <p class="mb-3 text-sm text-amber-200">${offline ? "The book sites can't be reached right now. Try again, or type the title yourself." : "The book sites don't know this ISBN. Type the title yourself and it's saved with the ISBN."}</p>
+            <p class="mb-3 text-sm text-amber-200">${offline ? "The book sites can't be reached right now. Try again, or type the title yourself."
+                : silent.length ? `${esc(silent.join(' and '))} didn't answer, and the other sites don't have this ISBN. Type the title yourself and it's saved with the ISBN.` : "The book sites don't know this ISBN. Type the title yourself and it's saved with the ISBN."}</p>
             <p class="mb-2 text-sm text-slate-400">ISBN ${esc(found.isbn)}</p>
             <div class="grid gap-2">
                 ${offline ? btn('retry', 'Try again', SIDE) : ''}
-                <input data-el="title" placeholder="Title" class="${field}">
-                <input data-el="author" placeholder="Author" class="${field}">
+                <input data-el="title" placeholder="Title" class="${FIELD}">
+                <input data-el="author" placeholder="Author" class="${FIELD}">
                 ${btn('library', 'Add to Library', MAIN)}${btn('wishlist', 'Add to Wish List', SIDE)}${btn('next', "Don't add, scan next", 'text-slate-300 hover:text-white')}
             </div>`;
     }
     function add(where) {
         let book = found.book;
-        if (!book) {
-            const title = el('title').value.trim();
+        if (!book || book.source) { // typed in, or a shop's wording that can be changed
+            const title = el('title').value.replace(/\s+/g, ' ').trim();
             if (!title) { el('title').focus(); el('title').placeholder = 'Type the title first'; return; }
-            book = { title, author: el('author').value.trim(), series: '', coverId: null, coverUrl: null };
+            book = { series: '', coverId: null, coverUrl: null, ...book, title, author: el('author').value.trim() };
         }
         const data = page.load();
         const wished = where === 'library' ? BookWormIO.findSaved(data, found.isbn, book).wished : null;
@@ -238,7 +283,8 @@
         if (message) el('doneText').textContent = message;
         el('isbn').value = '';
         scanning = true;
-        if (stream) { say(AIM); el('video').play().catch(() => {}); }
+        ignoreSeen = Date.now();
+        if (stream) { say(aim()); el('video').play().catch(() => {}); }
         else if (el('camera').classList.contains('hidden')) say('Use a photo of the next barcode, or type its ISBN.');
     }
 
@@ -269,6 +315,7 @@
                     </div>
                     <p data-el="status" role="status"></p>
                     <button type="button" data-el="again" data-act="again" class="hidden w-full px-4 py-3 rounded-lg font-semibold ${MAIN}">Try the camera again</button>
+                    <button type="button" data-el="comic" data-act="comic" class="hidden w-full px-4 py-3 rounded-lg font-semibold ${SIDE}">💬 Add a comic issue</button>
                     <form data-el="form" class="flex gap-2">
                         <input data-el="isbn" placeholder="Or type the ISBN" autocomplete="off" class="flex-1 min-w-0 px-3 py-2 rounded-lg bg-slate-800 border border-slate-600">
                         <button class="shrink-0 px-4 py-2 rounded-lg font-semibold ${SIDE}">Look up</button>
@@ -282,6 +329,7 @@
         box.onclick = (e) => {
             const act = e.target.closest('[data-act]')?.dataset.act;
             if (act === 'close') close();
+            else if (act === 'comic') { const { addComic } = page; close(); addComic(); }
             else if (act === 'light') toggleLight();
             else if (act === 'again') startCamera();
             else if (act === 'library' || act === 'wishlist') add(act);
@@ -299,7 +347,7 @@
             else say("That isn't a complete ISBN. It has 10 or 13 digits, and one of them may be mistyped.", true);
         };
         el('photo').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) readPhoto(f); };
-        found = null; undo = null; ignore = '';
+        found = null; undo = null; ignore = ''; ignoreSeen = 0; seen = 0;
         scanning = true;
         startCamera();
     }

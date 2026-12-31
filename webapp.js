@@ -5,7 +5,7 @@
     // The Windows app adds the header itself; here the request goes through Hoard's relay, a small function on
     // the Supabase project that only passes on these sites (docs/supabase-relay.ts).
     const RELAY = 'https://dlegenzwqmtpjrqatoea.supabase.co/functions/v1/relay?url=';
-    const RELAYED = ['tcgcsv.com', 'cdn.rebrickable.com', 'www.redtoolstore.com', 'api.swu-db.com'];
+    const RELAYED = ['tcgcsv.com', 'cdn.rebrickable.com', 'www.redtoolstore.com', 'api.swu-db.com', 'shop.thirdeyecomics.com'];
     const webFetch = window.fetch.bind(window);
     window.fetch = function (input, init) {
         let host = '';

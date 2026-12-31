@@ -19,7 +19,11 @@
     </style>
     <script src="collector-store.js"></script>
     <script src="hoard-cloud.js"></script>
+    <script src="vehicle-files.js"></script>
+    <script src="card-photos.js"></script>
     <script src="book-worm-io.js"></script>
+    <script src="comic-issue.js"></script>
+    <script src="blurry-isbn.js"></script>
     <script src="book-scan.js"></script>
     <script src="user-guide.js"></script>
     <script src="phone.js"></script>
@@ -44,6 +48,7 @@
         <div class="mt-6 p-4 rounded-xl border border-slate-700 bg-slate-800/50 text-sm">
             <p id="readOnlyBanner" class="hidden text-amber-300 font-semibold mb-2">Read-only shared view</p>
             <p id="statsText" class="text-slate-300"></p>
+            <p id="fileSync" class="hidden"></p>
             <div class="mt-3 flex flex-wrap gap-2">
                 <button onclick="exportXls()" class="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-xs font-semibold">Export CSV</button>
                 <label class="px-3 py-2 rounded-lg bg-cyan-700 hover:bg-cyan-600 text-xs font-semibold cursor-pointer">Import CSV
@@ -89,8 +94,9 @@
         <section id="view-library" class="view-section space-y-4">
             <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
                 <h2 class="text-2xl font-bold">My Library</h2>
-                <button type="button" data-scan onclick="scanBook()" class="md:ml-auto px-4 py-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 font-semibold">📷 Scan a barcode</button>
-                <input id="librarySearch" oninput="renderLibrary()" placeholder="Search library by title, author, ISBN, tags..." class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 md:w-96">
+                <button type="button" data-comic onclick="editComic(null, 'books')" class="md:ml-auto px-4 py-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-semibold">💬 Add a comic issue</button>
+                <button type="button" data-scan onclick="scanBook()" class="px-4 py-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 font-semibold">📷 Scan a barcode</button>
+                <input id="librarySearch" oninput="renderLibrary()" placeholder="Search by title, author, ISBN, issue, store..." class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 md:w-96">
             </div>
 
             <form id="manualBookForm" onsubmit="saveManualBook(event)" class="grid md:grid-cols-2 gap-3 rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
@@ -129,7 +135,10 @@
         <section id="view-wishlist" class="view-section space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <h2 class="text-2xl font-bold">Wish List</h2>
-                <button type="button" data-scan onclick="scanBook()" class="px-4 py-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 font-semibold">📷 Scan a barcode</button>
+                <div class="flex flex-wrap gap-2">
+                    <button type="button" data-comic onclick="editComic(null, 'wishlist')" class="px-4 py-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-semibold">💬 Add a comic issue</button>
+                    <button type="button" data-scan onclick="scanBook()" class="px-4 py-3 rounded-lg bg-emerald-700 hover:bg-emerald-600 font-semibold">📷 Scan a barcode</button>
+                </div>
             </div>
             <input id="wishlistSearch" oninput="renderWishlist()" placeholder="Search wish list..." class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 md:w-96">
             <div id="wishlistContent" class="grid sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 min-[2100px]:grid-cols-5 gap-4"></div>
@@ -205,8 +214,8 @@ function loadOwnerData(ownerId = activeOwnerId) {
 }
 
 function saveOwnerData(ownerData, ownerId = activeOwnerId) {
-    if (readOnlyMode) return;
-    CollectorStore.saveCollection('book-worm', ownerData, ownerId);
+    if (readOnlyMode) return false;
+    return CollectorStore.saveCollection('book-worm', ownerData, ownerId);
 }
 
 function makeBookId() {
@@ -231,6 +240,7 @@ const GUIDE = {
         <ul>
             <li>The search box finds books by title, author, ISBN, tags and more.</li>
             <li><b>📷 Scan a barcode</b> adds a book with the camera; see <b>Scan a barcode</b> below.</li>
+            <li><b>💬 Add a comic issue</b> saves a single comic, which has no ISBN; see <b>Single comic issues</b> below. <b>Edit</b> changes one later.</li>
             <li>Add a book by hand with the form (title, author and ISBN needed; series and comma-separated tags optional).</li>
             <li><b>Loaned</b>: tick it when you lend a book, then pick <b>Outside app</b> and type who has it, or <b>User in app</b> and pick the user. Untick it when it comes back.</li>
             <li><b>Remove</b> takes a book out of the library.</li>
@@ -247,20 +257,33 @@ const GUIDE = {
         <p>Books you want. Add them from Search with <b>Add to Wish List</b>, or with <b>📷 Scan a barcode</b> while you're in a store.</p>
         <ul>
             <li>The search box filters the list.</li>
+            <li><b>💬 Add a comic issue</b> puts a single comic you're looking for on the list.</li>
             <li><b>Move to Library</b> when you get the book; <b>Remove</b> drops it from the list.</li>
         </ul>` },
     scan: { title: 'Scan a barcode', html: `
-        <p><b>📷 Scan a barcode</b> (on Search, My Library and Wish List) finds a book from the barcode on its back cover. It's made for the phone; on a PC it uses the webcam, or you can type the ISBN.</p>
+        <p><b>📷 Scan a barcode</b> (on Search, My Library and Wish List) finds a book from the barcode on its back cover. It uses the phone's camera, or the webcam on a PC.</p>
         <ul>
             <li>Allow the camera when asked, then hold the phone about 8 inches (20 cm) from the barcode until it looks sharp. <b>🔦 Light</b> helps in the dark (on phones that allow it). If the picture looks sideways, it still scans.</li>
+            <li>With a webcam, hold the back of the book up to it with the barcode in the box, in good light, and keep it still for a second or two. The picture may look a little blurry. Nothing happening? Move the book slowly closer or farther away.</li>
+            <li>The small price barcode next to it (like 51999, which is $19.99) doesn't matter; leave it out when you type the ISBN.</li>
             <li>Tap <b>Add to Library</b> or <b>Add to Wish List</b>, and the camera is ready for the next book. <b>Undo</b> takes the last one back.</li>
             <li>It tells you when the book is already in your library (<b>Add another copy</b> if you have two), when you have the title with another ISBN, and when it's on your wish list (<b>Move to Library</b>).</li>
             <li>The ISBN barcode starts with 978 or 979. Older paperbacks have a store barcode on the back and the ISBN one inside the front cover.</li>
-            <li>No luck with the camera? Type the ISBN, or use a photo of the barcode. If the book sites don't know the ISBN, type the title and author and it's saved with the ISBN.</li>
+            <li>No luck with the camera? Type the ISBN, or use a photo of the barcode. Open Library and Google Books are asked first, then the shop Third Eye Comics, which has many graphic novels and comic shop exclusives; you can correct a shop's title and author before you add the book. If none of them has the ISBN, type the title and author and it's saved with the ISBN.</li>
+        </ul>` },
+    comics: { title: 'Single comic issues', html: `
+        <p>Single issues, like a #0 or #1 variant cover, have no ISBN, so you add them yourself with <b>💬 Add a comic issue</b> (on My Library and Wish List).</p>
+        <ul>
+            <li>Type the series and issue number. The cover variant, store, writer and tags are optional. Series and stores you've used before are suggested.</li>
+            <li>Add your own photo of the cover: <b>📷 Take picture</b> uses the PC's webcam and <b>📎 Choose a file</b> takes a picture you have. On a phone, <b>📷 Add a photo</b> does both. Click a photo in the list to see it large.</li>
+            <li>Each cover is its own entry. Hoard tells you when you already have the same issue, cover and store, or have it on your wish list.</li>
+            <li><b>Edit</b> changes the details or the photo later. <b>Remove</b> deletes the comic and its photo.</li>
+            <li>With an online account, photos show on your other devices too; the sidebar says when they're synced. On this device they're kept outside Hoard's small storage, so they don't fill it up. Friends you share Book Worm with see the details but not the photos.</li>
+            <li>Loans, collections and search work the same as for books.</li>
         </ul>` },
     sidebar: { title: 'Import, export and covers (sidebar)', html: `
         <ul>
-            <li><b>Export CSV</b> saves every library and wish list book to one file that opens in Excel (ISBNs stay exact).</li>
+            <li><b>Export CSV</b> saves every library and wish list book to one file that opens in Excel (ISBNs stay exact). Comic issues are in it too, without their photos.</li>
             <li><b>Import CSV</b> reads that file, any CSV or tab-separated file with a <i>title</i> column (author, ISBN, series, tags and more are optional), or the old Book Worm export. Import only <b>adds</b> books, never replaces them, and importing the same file twice adds nothing. A message says what was added.</li>
             <li>Books with no cover are looked up automatically after an import and each time the page opens. <b>Find missing covers</b> tries again for every book without one.</li>
             <li>The line above the buttons shows your totals.</li>
@@ -273,7 +296,7 @@ function openGuide() {
     const pages = ['search', 'library', 'collections', 'loaned', 'borrowed', 'wishlist'];
     HoardGuide.open({
         label: 'Book Worm', title: GUIDE[key].title, html: GUIDE[key].html,
-        sections: [GUIDE.scan, GUIDE.sidebar, GUIDE.shared],
+        sections: [GUIDE.scan, GUIDE.comics, GUIDE.sidebar, GUIDE.shared],
         others: pages.filter(k => k !== key).map(k => GUIDE[k]),
     });
 }
@@ -295,13 +318,89 @@ function setView(view) {
 function updateStats() {
     const data = loadOwnerData();
     const loanedCount = data.books.filter(b => b.loaned?.status).length;
-    document.getElementById('statsText').textContent = `${data.books.length} books • ${Object.keys(data.collections).length} collections • ${data.wishlist.length} wish list items • ${loanedCount} loaned out`;
+    const comicCount = data.books.filter(BookWormIO.isComic).length;
+    document.getElementById('statsText').textContent = `${data.books.length - comicCount} books • ${comicCount ? `${comicCount} comic issue${comicCount === 1 ? '' : 's'} • ` : ''}${Object.keys(data.collections).length} collections • ${data.wishlist.length} wish list items • ${loanedCount} loaned out`;
 }
 
 function bookCoverUrl(book) {
     if (book.coverUrl) return book.coverUrl;
     if (book.coverId) return `https://covers.openlibrary.org/b/id/${book.coverId}-M.jpg`;
     return 'https://placehold.co/300x450/0f172a/e2e8f0?text=No+Cover';
+}
+
+function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+const titleHtml = book => esc(BookWormIO.displayTitle(book));
+// Under the title: a comic's cover variant and store.
+const comicLineHtml = book => (BookWormIO.comicDetail(book) ? `<p class="text-sm text-indigo-200">${esc(BookWormIO.comicDetail(book))}</p>` : '');
+
+// The cover of a saved book. A comic issue shows the owner's photo, filled in by fillPhotos() once the page is drawn.
+function coverHtml(book, cls) {
+    if (!BookWormIO.isComic(book) || (!book.photo?.id && (book.coverUrl || book.coverId))) return `<img src="${esc(bookCoverUrl(book))}" alt="${titleHtml(book)}" class="${cls}">`;
+    const empty = text => `<div class="${cls} flex flex-col items-center justify-center text-center overflow-hidden text-[10px] text-slate-400 bg-slate-800"><span class="text-2xl">💬</span><span>${text}</span></div>`;
+    if (!book.photo?.id) return empty('No photo');
+    return `<button type="button" data-photo="${esc(book.photo.id)}" data-cls="${cls}" onclick="viewPhoto('${esc(book.photo.id)}')" aria-label="${titleHtml(book)}: large photo" class="block shrink-0">${empty('')}</button>`;
+}
+
+// ---- Photos of comic issues: on this device in IndexedDB, synced with the online account (BookFiles in vehicle-files.js) ----
+const ME = CollectorStore.getCurrentUserId();
+const notOnline = new Map();   // photo id -> when it was last asked for in vain, so typing in a search box doesn't ask again and again
+const canFetchPhotos = () => !readOnlyMode && BookFiles.canSync(ME) && HoardCloud.autoSyncOn(ME);
+function showPhoto(slot, url) {
+    if (slot.dataset.done) return;
+    slot.dataset.done = '1';
+    slot.innerHTML = `<img src="${url}" alt="" class="${slot.dataset.cls}">`;
+}
+function fillPhotos() {
+    document.querySelectorAll('[data-photo]:not([data-asked])').forEach(async slot => {
+        slot.dataset.asked = '1';
+        const id = slot.dataset.photo;
+        const url = await BookFiles.get(id);
+        if (url) { showPhoto(slot, url); return; }
+        const say = text => { if (!slot.dataset.done) slot.querySelector('span:last-child').textContent = text; };
+        const missing = readOnlyMode ? "On the owner's device" : 'Not here yet';
+        const ask = canFetchPhotos() && Date.now() - (notOnline.get(id) || 0) > 60000;
+        say(ask ? 'Getting it…' : missing);
+        if (ask && !(await BookFiles.fetchNow(ME, id))) { notOnline.set(id, Date.now()); say(missing); }
+    });
+}
+async function viewPhoto(id) {
+    const url = await BookFiles.get(id);
+    if (!url || document.getElementById('photoView')) return;
+    const view = document.createElement('div');
+    view.id = 'photoView';
+    view.className = 'fixed inset-0 z-[80] bg-black/85 p-4 flex items-center justify-center cursor-pointer';
+    view.innerHTML = `<img src="${url}" alt="Cover" class="max-w-full max-h-full rounded-xl"><button type="button" aria-label="Close" class="absolute top-4 right-4 w-10 h-10 rounded-full bg-slate-800 text-2xl leading-none">&times;</button>`;
+    view.onclick = () => view.remove();
+    document.body.appendChild(view);
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('photoView')?.remove(); });
+window.addEventListener('hoard:book-files', async e => {
+    const id = e.detail.id;
+    if (!id) { renderSyncLine(); return; }
+    const url = await BookFiles.get(id);
+    if (url) document.querySelectorAll('[data-photo]').forEach(slot => { if (slot.dataset.photo === id) showPhoto(slot, url); });
+});
+function renderSyncLine() {
+    const el = document.getElementById('fileSync');
+    const s = readOnlyMode ? null : BookFiles.describe(ME);
+    el.className = s ? `mt-1 text-xs ${s.cls}` : 'hidden';
+    el.textContent = s ? s.text : '';
+}
+
+// Add a comic issue, or change one (comic-issue.js).
+function editComic(id, list) {
+    if (readOnlyMode) return;
+    ComicIssue.open({ load: () => loadOwnerData(), save: data => saveOwnerData(data), makeId: makeBookId, changed: renderAll, id, list });
+}
+const editComicHtml = (book, cls) => (BookWormIO.isComic(book) && !readOnlyMode ? `<button onclick="editComic('${esc(book.id)}')" class="${cls} bg-slate-700 hover:bg-slate-600">Edit</button>` : '');
+// Asks before removing a comic that has a photo, because the photo goes too. False = keep it.
+function removeComicPhoto(book) {
+    if (!book?.photo?.id) return true;
+    if (!confirm(`Remove ${BookWormIO.displayTitle(book)} and its photo?`)) return false;
+    BookFiles.del(book.photo.id);
+    return true;
 }
 
 function genreCoverUrl(work) {
@@ -461,7 +560,7 @@ function addSearchBookToLibrary(payload) {
     if (readOnlyMode) return;
     const incoming = JSON.parse(decodeURIComponent(payload));
     const data = loadOwnerData();
-    if (data.books.some(b => b.title === incoming.title && b.author === incoming.author)) return;
+    if (data.books.some(b => !BookWormIO.isComic(b) && b.title === incoming.title && b.author === incoming.author)) return;
     data.books.unshift(incoming);
     saveOwnerData(data);
     renderAll();
@@ -471,7 +570,7 @@ function addSearchBookToWishlist(payload) {
     if (readOnlyMode) return;
     const incoming = JSON.parse(decodeURIComponent(payload));
     const data = loadOwnerData();
-    if (data.wishlist.some(b => b.title === incoming.title && b.author === incoming.author)) return;
+    if (data.wishlist.some(b => !BookWormIO.isComic(b) && b.title === incoming.title && b.author === incoming.author)) return;
     data.wishlist.unshift(incoming);
     saveOwnerData(data);
     renderAll();
@@ -480,7 +579,7 @@ function addSearchBookToWishlist(payload) {
 // Barcode scanner (book-scan.js): camera, photo or typed ISBN.
 function scanBook() {
     if (readOnlyMode) return;
-    BookScan.open({ load: () => loadOwnerData(), save: data => saveOwnerData(data), makeId: makeBookId, changed: renderAll });
+    BookScan.open({ load: () => loadOwnerData(), save: data => saveOwnerData(data), makeId: makeBookId, changed: renderAll, addComic: () => editComic(null, activeView === 'wishlist' ? 'wishlist' : 'books') });
 }
 
 function saveManualBook(event) {
@@ -552,6 +651,7 @@ function setLoanRecipient(bookId, value) {
 function removeLibraryBook(bookId) {
     if (readOnlyMode) return;
     const data = loadOwnerData();
+    if (!removeComicPhoto(data.books.find(b => b.id === bookId))) return;
     data.books = data.books.filter(b => b.id !== bookId);
     Object.values(data.collections).forEach(collection => {
         collection.bookIds = collection.bookIds.filter(id => id !== bookId);
@@ -567,7 +667,7 @@ function renderLibrary() {
     const userOptions = Object.entries(appData.users || {}).filter(([id]) => id !== activeOwnerId).map(([id, user]) => `<option value="${id}">${user.displayName} (${user.email})</option>`).join('');
 
     const filtered = data.books.filter(book => {
-        const combined = [book.title, book.author, book.isbn, book.series, (book.tags || []).join(' '), (book.lists || []).join(' ')].join(' ').toLowerCase();
+        const combined = [BookWormIO.displayTitle(book), BookWormIO.comicDetail(book), book.author, book.isbn, book.series, (book.tags || []).join(' '), (book.lists || []).join(' ')].join(' ').toLowerCase();
         return combined.includes(q);
     });
 
@@ -590,16 +690,17 @@ function renderLibrary() {
                         <tr class="border-b border-slate-800 align-top">
                             <td class="py-2 pr-2">
                                 <div class="flex gap-3">
-                                    <img src="${bookCoverUrl(book)}" alt="${book.title}" class="w-14 h-20 rounded object-cover">
+                                    ${coverHtml(book, 'w-14 h-20 shrink-0 rounded object-cover')}
                                     <div>
-                                        <p class="font-semibold">${book.title}</p>
-                                        <p class="text-slate-400">${book.author}</p>
+                                        <p class="font-semibold">${titleHtml(book)}</p>
+                                        ${comicLineHtml(book)}
+                                        <p class="text-slate-400">${esc(book.author)}</p>
                                     </div>
                                 </div>
                             </td>
-                            <td class="py-2 pr-2">${book.isbn || 'N/A'}</td>
-                            <td class="py-2 pr-2">${book.series || 'N/A'}</td>
-                            <td class="py-2 pr-2">${(book.tags || []).map(tag => `<span class='inline-block px-2 py-1 mr-1 mb-1 rounded bg-indigo-500/20 text-indigo-200 text-xs'>${tag}</span>`).join('')}</td>
+                            <td class="py-2 pr-2">${BookWormIO.isComic(book) ? 'Single issue' : esc(book.isbn) || 'N/A'}</td>
+                            <td class="py-2 pr-2">${esc(book.series) || 'N/A'}</td>
+                            <td class="py-2 pr-2">${(book.tags || []).map(tag => `<span class='inline-block px-2 py-1 mr-1 mb-1 rounded bg-indigo-500/20 text-indigo-200 text-xs'>${esc(tag)}</span>`).join('')}</td>
                             <td class="py-2 pr-2">
                                 <label class="text-xs flex items-center gap-2 mb-2"><input ${loaned.status ? 'checked' : ''} ${readOnlyMode ? 'disabled' : ''} type="checkbox" onchange="setLoanState('${book.id}', this.checked)"> Loaned</label>
                                 ${loaned.status ? `
@@ -618,6 +719,7 @@ function renderLibrary() {
                                 ` : '<span class="text-xs text-slate-500">Not loaned</span>'}
                             </td>
                             <td class="py-2">
+                                ${editComicHtml(book, 'mr-1 px-2 py-1 rounded text-xs')}
                                 <button ${readOnlyMode ? 'disabled' : ''} onclick="removeLibraryBook('${book.id}')" class="px-2 py-1 rounded bg-rose-800 hover:bg-rose-700 text-xs">Remove</button>
                             </td>
                         </tr>
@@ -628,6 +730,7 @@ function renderLibrary() {
     `;
 
     document.getElementById('libraryTable').innerHTML = table;
+    fillPhotos();
 }
 
 function createCollection(event) {
@@ -686,7 +789,7 @@ function renderCollections() {
 
     content.innerHTML = collections.map(collection => {
         const inCollection = books.filter(book => collection.bookIds.includes(book.id));
-        const options = books.filter(book => !collection.bookIds.includes(book.id)).map(book => `<option value="${book.id}">${book.title} — ${book.author}</option>`).join('');
+        const options = books.filter(book => !collection.bookIds.includes(book.id)).map(book => `<option value="${book.id}">${[titleHtml(book), esc(BookWormIO.comicDetail(book)), esc(book.author)].filter(Boolean).join(' — ')}</option>`).join('');
 
         return `
             <article class="rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
@@ -704,7 +807,7 @@ function renderCollections() {
                 <div class="space-y-2">
                     ${inCollection.length ? inCollection.map(book => `
                         <div class="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-800/40 px-3 py-2">
-                            <span>${book.title} <span class="text-slate-400 text-xs">(${book.author})</span></span>
+                            <span>${titleHtml(book)} <span class="text-slate-400 text-xs">${esc([BookWormIO.comicDetail(book), book.author].filter(Boolean).join(' · ')).replace(/(.+)/, '($1)')}</span></span>
                             <button ${readOnlyMode ? 'disabled' : ''} onclick="removeBookFromCollection('${collection.id}', '${book.id}')" class="text-rose-300 hover:text-rose-200 text-xs">Remove</button>
                         </div>
                     `).join('') : '<p class="text-slate-500 text-sm">No books added yet.</p>'}
@@ -727,16 +830,18 @@ function renderLoanedOut() {
         <div class="space-y-3">
             ${books.map(book => `
                 <div class="rounded-xl border border-slate-700 bg-slate-900/70 p-4 flex items-start gap-3">
-                    <img src="${bookCoverUrl(book)}" alt="${book.title}" class="w-16 h-24 rounded object-cover">
+                    ${coverHtml(book, 'w-16 h-24 shrink-0 rounded object-cover')}
                     <div>
-                        <p class="font-semibold">${book.title}</p>
-                        <p class="text-slate-400 text-sm">${book.author}</p>
+                        <p class="font-semibold">${titleHtml(book)}</p>
+${comicLineHtml(book)}
+                        <p class="text-slate-400 text-sm">${esc(book.author)}</p>
                         <p class="text-sm mt-1">Loaned to: <span class="text-indigo-300">${book.loaned?.name || 'Unknown'}</span> <span class="text-xs text-slate-500">(${book.loaned?.type === 'app-user' ? 'App user' : 'Outside app'})</span></p>
                     </div>
                 </div>
             `).join('')}
         </div>
     `;
+    fillPhotos();
 }
 
 function renderBorrowed() {
@@ -768,14 +873,16 @@ function renderBorrowed() {
 
     content.innerHTML = borrowed.map(book => `
         <div class="rounded-xl border border-slate-700 bg-slate-900/70 p-4 flex items-start gap-3 mb-3">
-            <img src="${bookCoverUrl(book)}" alt="${book.title}" class="w-16 h-24 rounded object-cover">
+            ${coverHtml(book, 'w-16 h-24 shrink-0 rounded object-cover')}
             <div>
-                <p class="font-semibold">${book.title}</p>
-                <p class="text-slate-400 text-sm">${book.author}</p>
+                <p class="font-semibold">${titleHtml(book)}</p>
+${comicLineHtml(book)}
+                <p class="text-slate-400 text-sm">${esc(book.author)}</p>
                 <p class="text-sm mt-1">Borrowed from: <span class="text-indigo-300">${book.ownerName}</span></p>
             </div>
         </div>
     `).join('');
+    fillPhotos();
 }
 
 function moveWishlistToLibrary(bookId) {
@@ -792,6 +899,7 @@ function moveWishlistToLibrary(bookId) {
 function removeWishlistBook(bookId) {
     if (readOnlyMode) return;
     const data = loadOwnerData();
+    if (!removeComicPhoto(data.wishlist.find(b => b.id === bookId))) return;
     data.wishlist = data.wishlist.filter(b => b.id !== bookId);
     saveOwnerData(data);
     renderWishlist();
@@ -801,7 +909,7 @@ function removeWishlistBook(bookId) {
 function renderWishlist() {
     const data = loadOwnerData();
     const q = document.getElementById('wishlistSearch').value.trim().toLowerCase();
-    const filtered = data.wishlist.filter(book => `${book.title} ${book.author} ${book.isbn}`.toLowerCase().includes(q));
+    const filtered = data.wishlist.filter(book => `${BookWormIO.displayTitle(book)} ${BookWormIO.comicDetail(book)} ${book.author} ${book.isbn}`.toLowerCase().includes(q));
     const root = document.getElementById('wishlistContent');
 
     if (!filtered.length) {
@@ -811,15 +919,18 @@ function renderWishlist() {
 
     root.innerHTML = filtered.map(book => `
         <article class="rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
-            <img src="${bookCoverUrl(book)}" alt="${book.title}" class="w-full h-64 object-cover rounded-lg mb-3">
-            <h3 class="font-semibold">${book.title}</h3>
-            <p class="text-sm text-slate-400 mb-3">${book.author}</p>
-            <div class="flex gap-2">
+            <div class="mb-3">${coverHtml(book, 'w-full h-64 object-cover rounded-lg')}</div>
+            <h3 class="font-semibold">${titleHtml(book)}</h3>
+            ${comicLineHtml(book)}
+            <p class="text-sm text-slate-400 mb-3">${esc(book.author)}</p>
+            <div class="flex flex-wrap gap-2">
+                ${editComicHtml(book, 'px-3 py-2 rounded-lg text-xs font-semibold')}
                 <button ${readOnlyMode ? 'disabled' : ''} onclick="moveWishlistToLibrary('${book.id}')" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold">Move to Library</button>
                 <button ${readOnlyMode ? 'disabled' : ''} onclick="removeWishlistBook('${book.id}')" class="px-3 py-2 rounded-lg bg-rose-800 hover:bg-rose-700 text-xs font-semibold">Remove</button>
             </div>
         </article>
     `).join('');
+    fillPhotos();
 }
 
 function exportXls() {
@@ -877,6 +988,7 @@ function importXls(event) {
 
 function renderAll() {
     updateStats();
+    renderSyncLine();
     renderLibrary();
     renderCollections();
     renderLoanedOut();
@@ -942,7 +1054,7 @@ async function fillMissingCovers(retryAll = false) {
 function initialize() {
     getOwnerContext();
     document.getElementById('readOnlyBanner').classList.toggle('hidden', !readOnlyMode);
-    document.querySelectorAll('[data-scan]').forEach(b => b.classList.toggle('hidden', readOnlyMode));
+    document.querySelectorAll('[data-scan], [data-comic]').forEach(b => b.classList.toggle('hidden', readOnlyMode));
     setView('search');
     renderAll();
     fillMissingCovers();

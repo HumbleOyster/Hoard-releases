@@ -14,7 +14,8 @@
 //           'lego':        { collection: { [setId]: { quantity, built, boxed, paid: [price or null per copy] } }, wishlist: { [setId]: true }, meta: { [setId]: { name, theme } } },
 //           'blokees':     { collection: { [figureId]: count }, wishlist: { [figureId]: true }, meta: {...},
 //                            custom: [figure], edits: { [figureId]: {...fields} }, deleted: [figureId] },
-//           'book-worm':   { books: [], collections: {}, wishlist: [] },
+//           'book-worm':   { books: [], collections: {}, wishlist: [] },   (single comic issues are books with kind: 'comic', see
+//                            comic-issue.js; their photos are Blobs in IndexedDB 'hoard-book-files', synced by vehicle-files.js)
 //           'boom-sticks': { records: [] },
 //           'storage':     { containers: [] },
 //           'milwaukee':   { owned: { [toolId]: [copy] }, meta: { [toolId]: {...} }, custom: [tool], wishlist: { [toolId]: {...} } }
@@ -341,6 +342,38 @@
         }
     }
 
+    // A picture file as a data URL that is small enough to keep: photos are made at most maxSide pixels on their longest
+    // side and saved as JPEG (a 3-4 MB phone photo becomes roughly 200-400 KB; there is only ~5 MB for all of Hoard).
+    // Files that are already small are kept as they are. Rejects when the browser can't read the file as a picture.
+    function shrinkImage(file, maxSide = 1600, quality = 0.75) {
+        return new Promise((resolve, reject) => {
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('This picture could not be read')); };
+            img.onload = () => {
+                const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+                if (scale === 1 && file.size <= 200 * 1024) {
+                    URL.revokeObjectURL(url);
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(String(reader.result));
+                    reader.onerror = () => reject(reader.error);
+                    reader.readAsDataURL(file);
+                    return;
+                }
+                const cv = document.createElement('canvas');
+                cv.width = Math.max(1, Math.round(img.naturalWidth * scale));
+                cv.height = Math.max(1, Math.round(img.naturalHeight * scale));
+                const ctx = cv.getContext('2d');
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(0, 0, cv.width, cv.height);
+                ctx.drawImage(img, 0, 0, cv.width, cv.height);
+                URL.revokeObjectURL(url);
+                resolve(cv.toDataURL('image/jpeg', quality));
+            };
+            img.src = url;
+        });
+    }
+
     // Whose data a page should show. `?sharedFrom=<ownerId>` opens another user's
     // collection read-only, if that owner shared this collection with the viewer.
     function getViewContext(key) {
@@ -495,8 +528,8 @@
         'book-worm'(userId) {
             return loadCollection('book-worm', userId).books.map(b => item('book-worm', {
                 id: b.id,
-                name: b.title || 'Untitled',
-                detail: [b.author, b.series, b.loaned?.status ? `loaned to ${b.loaned.name || 'someone'}` : ''].filter(Boolean).join(' · ')
+                name: b.kind === 'comic' && b.issue ? `${b.title} ${/^\d/.test(b.issue) ? '#' : ''}${b.issue}` : b.title || 'Untitled',
+                detail: [b.variant, b.store, b.author, b.kind === 'comic' ? 'comic issue' : b.series, b.loaned?.status ? `loaned to ${b.loaned.name || 'someone'}` : ''].filter(Boolean).join(' · ')
             }));
         },
 
@@ -641,6 +674,7 @@
         cardGame,
         getViewContext,
         markReadOnly,
+        shrinkImage,
         getEnabledCollections,
         isCollectionEnabled,
         setCollectionEnabled,

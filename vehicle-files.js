@@ -1,4 +1,8 @@
-// Pictures and receipts of Vehicles (window.VehicleFiles). Loaded after hoard-cloud.js by the Vehicles page and the home page.
+// Pictures that sync between devices: Vehicles' pictures and receipts (window.VehicleFiles) and the photos of single comic
+// issues in Book Worm (window.BookFiles, 1.9.73). Loaded after hoard-cloud.js by those pages and the home page.
+// Both work the same way (syncedFiles below). This text describes Vehicles; Book Worm's differences:
+//   IndexedDB 'hoard-book-files'; online in the same bucket, but in the folder '<account id>/books/<file id>', so the
+//   bucket's rules already cover it and neither one's tidying up touches the other's files; the event is 'hoard:book-files'.
 //
 // On this device they are Blobs in IndexedDB 'hoard-vehicle-files' (store 'files', keyed by file id); the vehicles
 // data only holds { id, name, type, added } for each. A file never changes once saved: a new picture is a new id.
@@ -14,6 +18,11 @@
 // Files on this device are only ever deleted by the Vehicles page itself (del), never by a sync.
 // 'hoard:vehicle-files' fires on window when a file arrives (detail.id) and when the status changes.
 (function (root) {
+    // opts: { key: collection, db: IndexedDB name, folder: online folder inside the account's own ('' = none), linkKey: where the
+    //   30-day list is kept on the user, event, filesIn(data): Map id -> file record, words: { one, many, manyOr } }
+    function syncedFiles(opts) {
+    const { filesIn, words } = opts;
+    const Many = words.many[0].toUpperCase() + words.many.slice(1);
     const BUCKET = 'vehicle-files';
     const KEEP_DELETED_MS = 30 * 24 * 3600 * 1000;
     const LIST_PAGE = 1000;
@@ -26,7 +35,7 @@
     function db() {
         if (!dbp) {
             dbp = new Promise((resolve, reject) => {
-                const req = root.indexedDB.open('hoard-vehicle-files', 1);
+                const req = root.indexedDB.open(opts.db, 1);
                 req.onupgradeneeded = () => req.result.createObjectStore('files');
                 req.onsuccess = () => resolve(req.result);
                 req.onerror = () => reject(req.error);
@@ -64,19 +73,6 @@
         await run('readwrite', s => { list.forEach(id => s.delete(id)); }).catch(e => console.warn('Could not delete files', e));
     }
 
-    // Every file record in a vehicles collection: Map id -> record.
-    function filesIn(data) {
-        const out = new Map();
-        const arr = v => (Array.isArray(v) ? v : []);
-        const add = list => arr(list).forEach(f => { if (f && f.id) out.set(String(f.id), f); });
-        arr(data && data.vehicles).forEach(v => {
-            if (!v) return;
-            add(v.photos);
-            [...arr(v.maintenance), ...arr(v.mods)].forEach(r => add(r && r.receipts));
-        });
-        return out;
-    }
-
     // ---- Online ----
     function problem(code, message) { return Object.assign(new Error(message), { code }); }
 
@@ -93,7 +89,7 @@
         const info = await res.json().catch(() => ({}));
         const status = Number(info.statusCode) || res.status;
         const text = `${info.error || ''} ${info.message || ''}`;
-        if (/bucket not found/i.test(text)) throw problem('setup', "Online storage for vehicle pictures isn't set up yet.");
+        if (/bucket not found/i.test(text)) throw problem('setup', "Online storage for pictures isn't set up yet.");
         if (status === 409 || /duplicate|already exists/i.test(text)) throw problem('exists', text);
         if (status === 404) throw problem('missing', text);
         if (res.status >= 500) throw problem('offline', 'The online service is having trouble.');
@@ -102,12 +98,13 @@
         throw problem('refused', info.message || `error ${status}`);
     }
 
-    const pathOf = (uid, id) => `${BUCKET}/${encodeURIComponent(uid)}/${encodeURIComponent(id)}`;
+    const folderOf = (uid) => (opts.folder ? `${uid}/${opts.folder}` : uid);
+    const pathOf = (uid, id) => `${BUCKET}/${folderOf(uid)}/${encodeURIComponent(id)}`;
 
     async function listOnline(userId, uid) {
         const out = new Map();   // file id -> size (null when unknown)
         for (let offset = 0; ; offset += LIST_PAGE) {
-            const res = await request(userId, `list/${BUCKET}`, { json: { prefix: uid, limit: LIST_PAGE, offset, sortBy: { column: 'name', order: 'asc' } } });
+            const res = await request(userId, `list/${BUCKET}`, { json: { prefix: folderOf(uid), limit: LIST_PAGE, offset, sortBy: { column: 'name', order: 'asc' } } });
             const rows = await res.json();
             rows.forEach(r => { if (r.id) out.set(r.name, r.metadata?.size ?? null); });
             if (rows.length < LIST_PAGE) return out;
@@ -147,7 +144,7 @@
     // state: 'off' (no online account) | 'unknown' | 'working' | 'ok' | 'offline' | 'setup' | 'error'
     let status = { userId: null, state: 'unknown' };
     function tell(detail) {
-        if (root.dispatchEvent && typeof CustomEvent !== 'undefined') root.dispatchEvent(new CustomEvent('hoard:vehicle-files', { detail: detail || {} }));
+        if (root.dispatchEvent && typeof CustomEvent !== 'undefined') root.dispatchEvent(new CustomEvent(opts.event, { detail: detail || {} }));
     }
     function setStatus(next) { status = next; tell(); }
     function getStatus(userId) {
@@ -156,29 +153,29 @@
     }
 
     function savedFiles(userId) {
-        const data = store().loadApp().users[userId]?.collections?.vehicles;
+        const data = store().loadApp().users[userId]?.collections?.[opts.key];
         return data ? filesIn(data) : null;
     }
 
     // Remembers since when each online file has been in no vehicle, and deletes those past the 30 days.
     async function tidyOnline(userId, uid, online, wanted) {
-        const saved = cloud().getLink(userId)?.vehicleFiles;
+        const saved = cloud().getLink(userId)?.[opts.linkKey];
         const before = saved && saved.uid === uid ? saved.unused || {} : {};
         const now = Date.now();
         let unused = {};
         online.forEach((_size, id) => { if (!wanted.has(id)) unused[id] = before[id] || now; });
         const old = Object.keys(unused).filter(id => now - unused[id] > KEEP_DELETED_MS);
         if (old.length) {
-            const row = (await cloud().listOnline(userId)).vehicles;
+            const row = (await cloud().listOnline(userId))[opts.key];
             if (row) {
                 const inUse = filesIn(row.data);
                 const stillWanted = savedFiles(userId) || inUse;
                 const drop = old.filter(id => !inUse.has(id) && !stillWanted.has(id)).slice(0, 500);
-                if (drop.length) await request(userId, BUCKET, { method: 'DELETE', json: { prefixes: drop.map(id => `${uid}/${id}`) } });
+                if (drop.length) await request(userId, BUCKET, { method: 'DELETE', json: { prefixes: drop.map(id => `${folderOf(uid)}/${id}`) } });
                 unused = Object.fromEntries(Object.entries(unused).filter(([id]) => !drop.includes(id)));
             }
         }
-        if (JSON.stringify(unused) !== JSON.stringify(before)) cloud().saveLink(userId, { vehicleFiles: { uid, unused } });
+        if (JSON.stringify(unused) !== JSON.stringify(before)) cloud().saveLink(userId, { [opts.linkKey]: { uid, unused } });
     }
 
     async function pass(userId) {
@@ -201,7 +198,7 @@
                     try { await work(id); done[count] += 1; }
                     catch (e) {
                         if (['offline', 'setup', 'denied', 'expired', 'full'].includes(e.code)) throw e;
-                        console.warn('Vehicle file not synced:', id, e);
+                        console.warn('File not synced:', id, e);
                         failed.push(e.message);
                     }
                     left -= 1;
@@ -242,15 +239,15 @@
         const n = (count, one, many) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
         const auto = s.state !== 'off' && cloud().autoSyncOn(userId);
         switch (s.state) {
-            case 'working': return { cls: 'text-amber-300', text: `Syncing pictures and receipts, ${s.left.toLocaleString()} to go` };
+            case 'working': return { cls: 'text-amber-300', text: `Syncing ${words.many}, ${s.left.toLocaleString()} to go` };
             case 'ok':
                 if (!s.total) return null;
                 return s.elsewhere
-                    ? { cls: 'text-amber-300', text: `${n(s.elsewhere, 'picture or receipt is', 'pictures and receipts are')} still only on the device where you added ${s.elsewhere === 1 ? 'it' : 'them'}. Open Hoard there to bring ${s.elsewhere === 1 ? 'it' : 'them'} over.` }
-                    : { cls: 'text-emerald-300', text: 'Pictures and receipts are synced' };
-            case 'offline': return { cls: 'text-amber-300', text: 'Pictures and receipts sync when the internet is back' };
-            case 'setup': return s.total ? { cls: 'text-amber-300', text: "Pictures and receipts can't sync yet: Bob needs to run docs/supabase-vehicle-files.sql in Supabase once" } : null;
-            case 'error': return { cls: 'text-rose-300', text: `${s.failed ? `${n(s.failed, 'picture or receipt', 'pictures or receipts')} didn't sync` : "Pictures and receipts didn't sync"} (${s.message}). Hoard ${auto ? 'tries again every minute' : 'tries again at the next sync'}.` };
+                    ? { cls: 'text-amber-300', text: `${n(s.elsewhere, `${words.one} is`, `${words.many} are`)} still only on the device where you added ${s.elsewhere === 1 ? 'it' : 'them'}. Open Hoard there to bring ${s.elsewhere === 1 ? 'it' : 'them'} over.` }
+                    : { cls: 'text-emerald-300', text: `${Many} are synced` };
+            case 'offline': return { cls: 'text-amber-300', text: `${Many} sync when the internet is back` };
+            case 'setup': return s.total ? { cls: 'text-amber-300', text: `${Many} can't sync yet: Bob needs to run docs/supabase-vehicle-files.sql in Supabase once` } : null;
+            case 'error': return { cls: 'text-rose-300', text: `${s.failed ? `${n(s.failed, words.one, words.manyOr || words.many)} didn't sync` : `${Many} didn't sync`} (${s.message}). Hoard ${auto ? 'tries again every minute' : 'tries again at the next sync'}.` };
             default: return null;
         }
     }
@@ -260,11 +257,40 @@
         let soon = null;
         root.addEventListener('hoard:saved', e => {
             const { key, userId } = e.detail || {};
-            if (key !== 'vehicles' || !linkOf(userId) || !cloud().autoSyncOn(userId)) return;
+            if (key !== opts.key || !linkOf(userId) || !cloud().autoSyncOn(userId)) return;
             clearTimeout(soon);
             soon = setTimeout(() => sync(userId), 500);
         });
     }
 
-    root.VehicleFiles = { BUCKET, put, get, del, filesIn, sync, fetchNow, getStatus, describe, canSync: (userId) => !!linkOf(userId) };
+    return { BUCKET, put, get, del, filesIn, sync, fetchNow, getStatus, describe, canSync: (userId) => !!linkOf(userId) };
+    }
+
+    const arr = v => (Array.isArray(v) ? v : []);
+    // Every file record in a vehicles collection: Map id -> record.
+    function vehicleFilesIn(data) {
+        const out = new Map();
+        const add = list => arr(list).forEach(f => { if (f && f.id) out.set(String(f.id), f); });
+        arr(data && data.vehicles).forEach(v => {
+            if (!v) return;
+            add(v.photos);
+            [...arr(v.maintenance), ...arr(v.mods)].forEach(r => add(r && r.receipts));
+        });
+        return out;
+    }
+    // Every photo record in a Book Worm collection (library and wish list).
+    function bookFilesIn(data) {
+        const out = new Map();
+        [...arr(data && data.books), ...arr(data && data.wishlist)].forEach(b => { if (b && b.photo && b.photo.id) out.set(String(b.photo.id), b.photo); });
+        return out;
+    }
+
+    root.VehicleFiles = syncedFiles({
+        key: 'vehicles', db: 'hoard-vehicle-files', folder: '', linkKey: 'vehicleFiles', event: 'hoard:vehicle-files', filesIn: vehicleFilesIn,
+        words: { one: 'picture or receipt', many: 'pictures and receipts', manyOr: 'pictures or receipts' },
+    });
+    root.BookFiles = syncedFiles({
+        key: 'book-worm', db: 'hoard-book-files', folder: 'books', linkKey: 'bookFiles', event: 'hoard:book-files', filesIn: bookFilesIn,
+        words: { one: 'comic photo', many: 'comic photos' },
+    });
 })(window);

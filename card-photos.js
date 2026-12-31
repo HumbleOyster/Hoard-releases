@@ -107,7 +107,7 @@
   }
 
   // Webcam on a PC, the back camera on a phone or tablet. Resolves with a JPEG data URL, or null.
-  function camera(title) {
+  function camera(title, hint) {
     return new Promise(resolve => {
       let stream = null;
       const box = document.createElement('div');
@@ -149,10 +149,10 @@
       });
       document.body.appendChild(box);
       navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
-        .then(s => { stream = s; video.srcObject = s; msg.textContent = 'Hold the card flat in front of the camera, then click Take picture.'; })
-        .catch(() => { msg.textContent = 'No camera was found (or another app is using it). Use Add picture with a photo or scan instead.'; });
+        .then(s => { stream = s; video.srcObject = s; msg.textContent = hint || 'Hold the card flat in front of the camera, then click Take picture.'; })
+        .catch(() => { msg.textContent = 'No camera was found (or another app is using it). Use a photo or scan instead.'; });
     });
   }
 
-  window.CardPhotos = { load, get, set, remove, pickFile, camera };
+  window.CardPhotos = { load, get, set, remove, pickFile, camera, shrink };
 })();

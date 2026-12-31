@@ -100,7 +100,8 @@ let activeView = 'table';
 let activeSerialId = null;
 
 function loadData() { return CollectorStore.loadCollection('boom-sticks', collectionView.ownerId).records; }
-function saveData() { if (collectionView.readOnly) return; CollectorStore.saveCollection('boom-sticks', { records: boomData }, collectionView.ownerId); updateStats(); }
+// Returns false when the save failed (the store has already said that storage is full).
+function saveData() { if (collectionView.readOnly) return; const saved = CollectorStore.saveCollection('boom-sticks', { records: boomData }, collectionView.ownerId); updateStats(); return saved; }
 function uid() { return `boom_${Date.now()}_${Math.random().toString(36).slice(2,8)}`; }
 
 // ---- User guide (Bob's call). KEEP UP TO DATE: any change to how the Boom Sticks page works must update its text here. ----
@@ -109,8 +110,8 @@ const GUIDE = {
     <p>Every item in one table: picture, make, model, serial number, action, caliber, place and date of purchase, and cost.</p>
     <ul>
       <li>The search box filters the table as you type (make, model, serial, action, caliber...).</li>
-      <li>Click a column heading to sort by it; click again to reverse (↑ / ↓).</li>
-      <li>The <b>Picture</b> column shows each item's first picture. Click it, or the serial number, to see all its pictures, add more (<b>Add Image</b>) or remove one. Items with none show <b>+ Picture</b>.</li>
+      <li>Click a column heading to sort by it; click again to reverse (↑ / ↓). Sorted by cost, items with no cost come last.</li>
+      <li>The <b>Picture</b> column shows each item's first picture. Click it, or the serial number, to see all its pictures, add more (<b>Add Image</b>) or remove one. Items with none show <b>+ Picture</b>. Photos are made smaller when you add them, so they don't fill up Hoard's storage.</li>
       <li><b>Edit</b> opens the item in the form; <b>Delete</b> removes it.</li>
       <li>On a phone each item is a card instead of a table row, with the same picture, serial number and buttons. <b>Sort by</b> above the cards replaces the column headings; the arrow next to it reverses the order.</li>
     </ul>` },
@@ -195,10 +196,21 @@ function deleteRecord(id) {
 
 function setSort(key) { sortDir = sortKey === key && sortDir === 'asc' ? 'desc' : 'asc'; sortKey = key; renderTable(); }
 
+function costOf(r) {
+  const n = parseFloat(String(r.cost ?? '').replace(/[$,\s]/g, ''));
+  return Number.isFinite(n) ? n : null;
+}
+
 function renderTable() {
   const q = tableSearch.value.trim().toLowerCase();
   const rows = boomData.filter(r => Object.entries(r).filter(([k]) => k !== 'images').map(([,v]) => v).join(' ').toLowerCase().includes(q));
   rows.sort((a,b) => {
+    if (sortKey === 'cost') {
+      // By amount, not as text ("$1,200" is more than "$389"); items with no cost go last either way.
+      const ac = costOf(a), bc = costOf(b);
+      if (ac === null || bc === null) return (ac === null) - (bc === null);
+      return sortDir === 'asc' ? ac - bc : bc - ac;
+    }
     const av = `${a[sortKey] || ''}`.toLowerCase();
     const bv = `${b[sortKey] || ''}`.toLowerCase();
     if (av < bv) return sortDir === 'asc' ? -1 : 1;
@@ -268,19 +280,20 @@ function coverCell(r) {
 function openSerialModal(id) { activeSerialId = id; const item = boomData.find(r => r.id === id); if (!item) return; serialModalTitle.textContent = item.serialNumber; serialModal.classList.remove('hidden'); renderSerialImages(); }
 function closeSerialModal() { serialModal.classList.add('hidden'); activeSerialId = null; }
 
-function addSerialImage(event) {
+async function addSerialImage(event) {
   const file = event.target.files?.[0];
-  if (!file || !activeSerialId) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    const idx = boomData.findIndex(r => r.id === activeSerialId);
-    if (idx < 0) return;
-    boomData[idx].images = boomData[idx].images || [];
-    boomData[idx].images.push({ id: uid(), name: file.name, src: reader.result });
-    saveData(); renderSerialImages(); renderTable();
-  };
-  reader.readAsDataURL(file);
+  const recordId = activeSerialId;
   event.target.value = '';
+  if (!file || !recordId) return;
+  let src;
+  try { src = await CollectorStore.shrinkImage(file); }
+  catch { alert(`${file.name} couldn't be read as a picture. Try a JPG or PNG file.`); return; }
+  const record = boomData.find(r => r.id === recordId);
+  if (!record) return;
+  const image = { id: uid(), name: file.name, src };
+  record.images = [...(record.images || []), image];
+  if (saveData() === false) { record.images = record.images.filter(i => i !== image); updateStats(); }
+  renderSerialImages(); renderTable();
 }
 
 function removeSerialImage(imgId) {

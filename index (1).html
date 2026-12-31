@@ -480,7 +480,7 @@
                             <li>Not signed in online yet: <b>Create online account</b> (email and password, at least 6 characters) or <b>Sign in</b> if you already made one. Your collections on this computer stay exactly as they are.</li>
                             <li><b>Automatic sync</b>: once signed in, you don't need to upload anything. A few seconds after you change a collection (on any page), Hoard uploads it and checks it arrived. When this home page opens, it also brings down changes you made on another PC. With no internet, changes wait and go up when it's back (Hoard tries every minute).</li>
                             <li>To stop it, untick <b>Automatic sync</b> (it's on unless you turn it off). While it's off nothing goes up or comes down by itself, the label by your name says "Auto sync off", and <b>Sync now</b> syncs when you click it.</li>
-                            <li>The table lists each collection <b>on this PC</b> next to the <b>online copy</b>. <b>Sync now</b> syncs straight away. The line under Vehicles says how its pictures and receipts are doing.</li>
+                            <li>The table lists each collection <b>on this PC</b> next to the <b>online copy</b>. <b>Sync now</b> syncs straight away. The line under Vehicles says how its pictures and receipts are doing, and the line under Book Worm does the same for photos of comic issues.</li>
                             <li>If a collection was changed on this PC <b>and</b> online (on another PC) since they last matched, Hoard doesn't overwrite either: the dot turns red and that row shows <b>Keep this PC's</b> and <b>Keep online</b>. Pick one.</li>
                             <li>Hoard saves a backup file of both copies in <b>Documents\\Hoard Backups</b> before it replaces anything on this PC, before you keep one copy over the other, and once a day before uploading (on a phone, the newest 10 are kept inside Hoard instead, and <b>Save newest backup</b> on this page saves one as a file).</li>
                             <li>When something went wrong, <b>Upload my collections</b> (replace the online copy with this PC's) and <b>Use the online copy on this PC</b> are still there.</li>
@@ -492,7 +492,7 @@
                             <li>It's the same Hoard, laid out for a small screen: the bar at the bottom has <b>Home</b>, <b>Menu</b> (what the sidebar shows on a PC), <b>Search</b> (in a card game) and <b>Guide</b>.</li>
                             <li>What you add on the phone goes to your online account by itself, and shows on your PC when its home page opens. Changes made on the PC show on the phone the same way.</li>
                             <li>It opens without internet too; looking up new cards, sets and books needs a connection.</li>
-                            <li>Pictures and receipts in Vehicles sync too: take a picture of a receipt with your phone and it shows on your PC.</li>
+                            <li>Pictures and receipts in Vehicles sync too: take a picture of a receipt with your phone and it shows on your PC. So do your photos of comic issues in Book Worm.</li>
                         </ul>` },
                     { title: 'Updates (desktop app)', html: `
                         <ul>
@@ -1337,7 +1337,7 @@
                 const same = o && HoardCloud.sameData(l, o.data);
                 return `<tr class="border-t border-slate-700">
                     <td class="py-2 pr-3">${escapeHtml(CollectorStore.COLLECTIONS[k]?.icon || '')} ${escapeHtml(HoardCloud.label(k))}</td>
-                    <td class="py-2 pr-3 text-slate-300">${l === undefined ? '<span class="text-slate-500">nothing</span>' : escapeHtml(HoardCloud.describe(k, l))}${k === 'vehicles' ? '<div data-vehicle-files class="text-xs"></div>' : ''}</td>
+                    <td class="py-2 pr-3 text-slate-300">${l === undefined ? '<span class="text-slate-500">nothing</span>' : escapeHtml(HoardCloud.describe(k, l))}${k === 'vehicles' || k === 'book-worm' ? `<div data-files="${k}" class="text-xs"></div>` : ''}</td>
                     <td class="py-2 pr-3 text-slate-300">${cloudState.loading ? '…' : !online ? '<span class="text-slate-500">not checked</span>' : !o ? '<span class="text-slate-500">nothing</span>' : `${escapeHtml(HoardCloud.describe(k, o.data))}<div class="text-xs text-slate-500">saved ${escapeHtml(when(o.updatedAt))}</div>`}</td>
                     <td class="py-2 text-xs">${conflicts.includes(k) && !same ? `<div class="text-rose-300 mb-1">changed on both</div>
                         <button ${disabled} onclick="cloudResolve('${k}', 'local')" class="px-2 py-1 rounded bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 mb-1">Keep this PC's</button>
@@ -1388,18 +1388,21 @@
                 ${cloudState.busy ? '<p class="text-sm text-slate-400 mt-3">Working…</p>' : ''}
                 ${cloudSharesHtml(online)}`;
             updateCloudDot();
-            showVehicleFiles();
+            showFileSync();
         }
 
-        // Vehicles' pictures and receipts sync separately (vehicle-files.js); their status is under Vehicles in the table.
-        function showVehicleFiles() {
-            const box = document.querySelector('[data-vehicle-files]');
-            if (!box || !activeUser) return;
-            const s = VehicleFiles.describe(activeUser.id);
-            box.className = `text-xs ${s ? s.cls : ''}`;
-            box.textContent = s ? s.text : '';
+        // Vehicles' pictures and receipts and Book Worm's comic photos sync separately (vehicle-files.js); their status is under
+        // their collection in the table.
+        function showFileSync() {
+            if (!activeUser) return;
+            document.querySelectorAll('[data-files]').forEach(box => {
+                const s = (box.dataset.files === 'vehicles' ? VehicleFiles : BookFiles).describe(activeUser.id);
+                box.className = `text-xs ${s ? s.cls : ''}`;
+                box.textContent = s ? s.text : '';
+            });
         }
-        window.addEventListener('hoard:vehicle-files', showVehicleFiles);
+        window.addEventListener('hoard:vehicle-files', showFileSync);
+        window.addEventListener('hoard:book-files', showFileSync);
 
         // ---- Sharing with friends' online accounts (phase 2) ----
         function cloudShareChips(keys, onclickFor) {

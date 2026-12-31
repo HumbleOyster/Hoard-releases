@@ -141,7 +141,8 @@ let containerSortDir = 'asc';
 let activeContainerId = null;
 
 function loadStorageData() { return CollectorStore.loadCollection('storage', collectionView.ownerId).containers; }
-function saveStorageData() { if (collectionView.readOnly) return; CollectorStore.saveCollection('storage', { containers: storageData }, collectionView.ownerId); updateStats(); }
+// Returns false when the save failed (the store has already said that storage is full).
+function saveStorageData() { if (collectionView.readOnly) return; const saved = CollectorStore.saveCollection('storage', { containers: storageData }, collectionView.ownerId); updateStats(); return saved; }
 function uid() { return `storage_${Date.now()}_${Math.random().toString(36).slice(2,8)}`; }
 
 // ---- User guide (Bob's call). KEEP UP TO DATE: any change to how the Storage page works must update its text here. ----
@@ -151,7 +152,7 @@ const GUIDE = {
     <ul>
       <li>The search box filters containers and the items in them as you type. Click a column heading to sort.</li>
       <li><b>+ Add Container</b> opens a form: type (tote, shelf, drawer...), ID, location and an optional picture. <b>Edit</b> on a row changes a container; <b>Delete</b> removes it.</li>
-      <li>Click a <b>Container ID</b> to open it: add items (description, quantity, optional picture), and <b>Edit</b> or <b>Delete</b> each item. The <b>Items</b> count adds up the quantities.</li>
+      <li>Click a <b>Container ID</b> to open it: add items (description, quantity, optional picture), and <b>Edit</b> or <b>Delete</b> each item. The <b>Items</b> count adds up the quantities. Photos are made smaller when you add them, so they don't fill up Hoard's storage.</li>
       <li><b>Export to spreadsheet</b> saves a .csv file that opens in Excel (Container Type, Container ID, Location, Item Description, Qty; pictures aren't included). <b>Import from spreadsheet</b> reads the same columns and adds or updates containers and items. It never deletes anything.</li>
       <li>On a phone each container, item and search result is a card instead of a table row. Tap a container's card or its <b>Open</b> button to see what's inside. <b>Sort by</b> above the cards replaces the column headings; the arrow next to it reverses the order.</li>
     </ul>` },
@@ -175,31 +176,29 @@ function setView(view) {
   if (view === 'search') renderSearchResults();
 }
 
-async function fileToDataUrl(file) {
+// The picked picture, made small enough to keep ('' when none was picked, null when it can't be read). The form's
+// button is off meanwhile, so a second tap doesn't save twice.
+async function pickedImage(input, button) {
+  const file = input.files?.[0];
   if (!file) return '';
-  return await new Promise(resolve => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.readAsDataURL(file);
-  });
+  button.disabled = true;
+  try { return await CollectorStore.shrinkImage(file, 1200); }
+  catch { alert(`${file.name} couldn't be read as a picture. Try a JPG or PNG file.`); return null; }
+  finally { button.disabled = false; }
 }
 
 async function saveContainer(event) {
   event.preventDefault();
   const id = containerEditingId.value || uid();
+  const typed = { containerType: containerType.value.trim(), containerId: containerId.value.trim(), location: containerLocation.value.trim() };
+  const uploadedImg = await pickedImage(containerImage, containerSaveBtn);
+  if (uploadedImg === null) return;
   const existing = storageData.find(c => c.id === id);
-  const uploadedImg = await fileToDataUrl(containerImage.files?.[0]);
-  const container = {
-    id,
-    containerType: containerType.value.trim(),
-    containerId: containerId.value.trim(),
-    location: containerLocation.value.trim(),
-    image: uploadedImg || existing?.image || '',
-    items: existing?.items || []
-  };
-  const idx = storageData.findIndex(c => c.id === id);
-  if (idx >= 0) storageData[idx] = container; else storageData.push(container);
-  saveStorageData();
+  const container = { id, ...typed, image: uploadedImg || existing?.image || '', items: existing?.items || [] };
+  const before = storageData;
+  storageData = existing ? before.map(c => c.id === id ? container : c) : [...before, container];
+  // Not saved: put the list back and leave the form open, so a smaller picture (or none) can be tried.
+  if (saveStorageData() === false) { storageData = before; updateStats(); return; }
   closeContainerForm();
   renderContainers();
   renderSearchResults();
@@ -372,24 +371,19 @@ function closeContainerModal() { containerModal.classList.add('hidden'); activeC
 async function saveItem(event) {
   event.preventDefault();
   if (!activeContainerId) return;
-  const cidx = storageData.findIndex(c => c.id === activeContainerId);
-  if (cidx < 0) return;
-  const items = storageData[cidx].items || [];
+  const containerKey = activeContainerId;
   const id = itemEditingId.value || uid();
-  const existing = items.find(i => i.id === id);
-  const uploadedImg = await fileToDataUrl(itemImage.files?.[0]);
-  const item = {
-    id,
-    description: itemDescription.value.trim(),
-    qty: Number(itemQty.value || 0),
-    image: uploadedImg || existing?.image || ''
-  };
-  const iidx = items.findIndex(i => i.id === id);
-  if (iidx >= 0) items[iidx] = item; else items.push(item);
-  storageData[cidx].items = items;
-  saveStorageData();
-  resetItemForm();
-  renderItems();
+  const typed = { description: itemDescription.value.trim(), qty: Number(itemQty.value || 0) };
+  const uploadedImg = await pickedImage(itemImage, itemSaveBtn);
+  const container = storageData.find(c => c.id === containerKey);
+  if (uploadedImg === null || !container) return;
+  const before = container.items || [];
+  const existing = before.find(i => i.id === id);
+  const item = { id, ...typed, image: uploadedImg || existing?.image || '' };
+  container.items = existing ? before.map(i => i.id === id ? item : i) : [...before, item];
+  // Not saved: put the items back and leave the form filled in, so a smaller picture (or none) can be tried.
+  if (saveStorageData() === false) { container.items = before; updateStats(); return; }
+  if (activeContainerId === containerKey) { resetItemForm(); renderItems(); }
   renderContainers();
   renderSearchResults();
 }

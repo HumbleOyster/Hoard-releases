@@ -259,9 +259,10 @@
                 return plural(figs, 'figure', 'figures');
             }
             case 'book-worm': {
-                const books = arr(data.books).length;
+                const comics = arr(data.books).filter(b => b && b.kind === 'comic').length;
+                const books = arr(data.books).length - comics;
                 const wish = arr(data.wishlist).length;
-                return `${plural(books, 'book', 'books')}${wish ? `, ${wish.toLocaleString()} on wish list` : ''}`;
+                return `${plural(books, 'book', 'books')}${comics ? `, ${plural(comics, 'comic issue', 'comic issues')}` : ''}${wish ? `, ${wish.toLocaleString()} on wish list` : ''}`;
             }
             case 'boom-sticks':
                 return plural(arr(data.records).length, 'item', 'items');
