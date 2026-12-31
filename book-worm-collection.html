@@ -99,7 +99,11 @@
                 <input id="librarySearch" oninput="renderLibrary()" placeholder="Search by title, author, ISBN, issue, store..." class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 md:w-96">
             </div>
 
-            <form id="manualBookForm" onsubmit="saveManualBook(event)" class="grid md:grid-cols-2 gap-3 rounded-2xl border border-slate-700 bg-slate-900/70 p-4">
+            <div class="rounded-2xl border border-slate-700 bg-slate-900/70">
+            <button type="button" id="addFormToggle" onclick="toggleAddForm()" aria-expanded="true" aria-controls="manualBookForm" class="w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl text-left font-semibold hover:bg-slate-800/60">
+                <span>Add a book by hand</span><span id="addFormSign" class="text-sm text-slate-400">▾ Hide</span>
+            </button>
+            <form id="manualBookForm" onsubmit="saveManualBook(event)" class="grid md:grid-cols-2 gap-3 px-4 pb-4 pt-1">
                 <input id="manualTitle" required placeholder="Title" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600">
                 <input id="manualAuthor" required placeholder="Author" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600">
                 <input id="manualIsbn" required placeholder="ISBN" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600">
@@ -107,6 +111,7 @@
                 <input id="manualTags" placeholder="Tags (comma separated)" class="px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 md:col-span-2">
                 <button class="md:col-span-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-semibold">Add to Library</button>
             </form>
+            </div>
 
             <div id="libraryTable" class="overflow-x-auto"></div>
         </section>
@@ -241,7 +246,7 @@ const GUIDE = {
             <li>The search box finds books by title, author, ISBN, tags and more.</li>
             <li><b>📷 Scan a barcode</b> adds a book with the camera; see <b>Scan a barcode</b> below.</li>
             <li><b>💬 Add a comic issue</b> saves a single comic, which has no ISBN; see <b>Single comic issues</b> below. <b>Edit</b> changes one later.</li>
-            <li>Add a book by hand with the form (title, author and ISBN needed; series and comma-separated tags optional).</li>
+            <li><b>Add a book by hand</b> is a form (title, author and ISBN needed; series and comma-separated tags optional). Click its heading to hide the form or show it again; Hoard remembers your choice.</li>
             <li><b>Loaned</b>: tick it when you lend a book, then pick <b>Outside app</b> and type who has it, or <b>User in app</b> and pick the user. Untick it when it comes back.</li>
             <li><b>Remove</b> takes a book out of the library.</li>
         </ul>` },
@@ -263,7 +268,8 @@ const GUIDE = {
     scan: { title: 'Scan a barcode', html: `
         <p><b>📷 Scan a barcode</b> (on Search, My Library and Wish List) finds a book from the barcode on its back cover. It uses the phone's camera, or the webcam on a PC.</p>
         <ul>
-            <li>Allow the camera when asked, then hold the phone about 8 inches (20 cm) from the barcode until it looks sharp. <b>🔦 Light</b> helps in the dark (on phones that allow it). If the picture looks sideways, it still scans.</li>
+            <li>Allow the camera when asked (an iPhone can ask again each time you scan; <b>Use a photo of the barcode</b> uses the phone's own camera and doesn't ask). Then hold the phone about 8 inches (20 cm) from the barcode until it looks sharp. <b>🔦 Light on</b> helps in the dark (on phones that allow it; Hoard tells you if yours doesn't). If the picture looks sideways, it still scans.</li>
+            <li>Finished? Tap <b>Close</b> at the bottom, or the × at the top.</li>
             <li>With a webcam, hold the back of the book up to it with the barcode in the box, in good light, and keep it still for a second or two. The picture may look a little blurry. Nothing happening? Move the book slowly closer or farther away.</li>
             <li>The small price barcode next to it (like 51999, which is $19.99) doesn't matter; leave it out when you type the ISBN.</li>
             <li>Tap <b>Add to Library</b> or <b>Add to Wish List</b>, and the camera is ready for the next book. <b>Undo</b> takes the last one back.</li>
@@ -580,6 +586,24 @@ function addSearchBookToWishlist(payload) {
 function scanBook() {
     if (readOnlyMode) return;
     BookScan.open({ load: () => loadOwnerData(), save: data => saveOwnerData(data), makeId: makeBookId, changed: renderAll, addComic: () => editComic(null, activeView === 'wishlist' ? 'wishlist' : 'books') });
+}
+
+// My Library's Add a book by hand section: open or shut, remembered with the owner's Book Worm data (in a shared view
+// only for the visit).
+let addFormShut = null;
+function toggleAddForm() {
+    addFormShut = !addFormShut;
+    showAddForm();
+    if (readOnlyMode) return;
+    const data = loadOwnerData();
+    data.addFormClosed = addFormShut;
+    saveOwnerData(data);
+}
+function showAddForm() {
+    if (addFormShut === null) addFormShut = !!loadOwnerData().addFormClosed;
+    document.getElementById('manualBookForm').classList.toggle('hidden', addFormShut);
+    document.getElementById('addFormSign').textContent = addFormShut ? '▸ Show' : '▾ Hide';
+    document.getElementById('addFormToggle').setAttribute('aria-expanded', String(!addFormShut));
 }
 
 function saveManualBook(event) {
@@ -987,6 +1011,7 @@ function importXls(event) {
 }
 
 function renderAll() {
+    showAddForm();
     updateStats();
     renderSyncLine();
     renderLibrary();

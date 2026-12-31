@@ -891,10 +891,11 @@ function viewReceipt(toolId, copyId, rid) {
 }
 function closeViewer() { document.getElementById('viewerModal').classList.add('hidden'); }
 
-// Camera (webcam on a PC, the back camera on a phone or tablet).
+// Camera (webcam on a PC, the phone's own camera app on a phone or tablet).
 let cameraStream = null;
 async function openCamera(toolId, copyId) {
   state.receiptTarget = { toolId, copyId };
+  if (HoardPhone.takePhoto(keepReceipt)) return;
   const msg = document.getElementById('cameraMsg');
   msg.textContent = 'Starting the camera…';
   document.getElementById('cameraModal').classList.remove('hidden');
@@ -918,15 +919,21 @@ async function snapCamera() {
   const cv = document.createElement('canvas');
   cv.width = v.videoWidth; cv.height = v.videoHeight;
   cv.getContext('2d').drawImage(v, 0, 0);
-  const src = await shrinkImage(cv.toDataURL('image/jpeg', 0.92));
-  const { toolId, copyId } = state.receiptTarget || {};
-  const c = copies(toolId).find(x => x.id === copyId);
   closeCamera();
+  keepReceipt(cv.toDataURL('image/jpeg', 0.92));
+}
+// Saves a receipt just photographed (a file, or a data URL from the webcam) on the copy where Take picture was tapped.
+async function keepReceipt(shot) {
+  const { toolId, copyId } = state.receiptTarget || {};
+  let src;
+  try { src = await shrinkImage(shot); } catch (e) { alert(e.message || e); return; }
+  const c = copies(toolId).find(x => x.id === copyId);
   if (!c) return;
   c.receipts.push({ id: uid('rc'), name: `Receipt ${new Date().toLocaleDateString()}`, type: 'image', src, added: new Date().toISOString() });
-  if (!save()) c.receipts.pop();
+  const ok = save();
+  if (!ok) c.receipts.pop();
   renderToolModal();
-  toast('Receipt saved.');
+  if (ok) toast('Receipt saved.');
 }
 
 document.addEventListener('keydown', e => {
@@ -955,7 +962,7 @@ const GUIDE = {
       <li>The search box also looks through serial numbers, where you bought it, notes and PACKOUT contents.</li>
       <li><b>List (every copy)</b> shows, in the same groups, one row per copy with its serial number, date and store, price paid, number of receipts and which PACKOUT piece it's kept in. Click a row to open it.</li>
       <li>Click a tool to open it: each copy has <b>Serial number</b>, <b>Bought on</b>, <b>Bought at</b>, <b>Paid</b>, <b>Kept in</b> (one of your PACKOUT pieces) and <b>Notes</b>. Changes save as soon as you leave a box.</li>
-      <li><b>Receipts</b>: <b>📎 Add file</b> adds pictures or PDFs (up to 3 MB) from the PC; <b>📷 Take picture</b> uses the PC's camera. Click a receipt to see it large or save a copy; ✕ removes it. Pictures are made smaller to save room.</li>
+      <li><b>Receipts</b>: <b>📎 Add file</b> adds pictures or PDFs (up to 3 MB) from the PC; <b>📷 Take picture</b> uses the PC's webcam, or your phone's own camera. Click a receipt to see it large or save a copy; ✕ removes it. Pictures are made smaller to save room.</li>
       <li><b>Remove</b> takes one copy out of My Tools (with its receipts). Click OK to confirm and the tool's window closes.</li>
     </ul>` },
   wish: { title: 'Wishlist', html: `

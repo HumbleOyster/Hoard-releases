@@ -339,10 +339,11 @@ async function viewFile(id, name, type) {
 }
 function closeViewer() { document.getElementById('viewerModal').classList.add('hidden'); }
 
-// ---- Camera (webcam on a PC, the back camera on a phone or tablet) ----
+// ---- Camera (webcam on a PC, the phone's own camera app on a phone or tablet) ----
 let cameraStream = null;
 async function openCamera(to, vid) {
   state.camera = { to, vid };
+  if (HoardPhone.takePhoto(keepPicture)) return;
   document.getElementById('cameraTitle').textContent = to === 'photo' ? 'Take a picture of the vehicle' : 'Take a picture of the receipt';
   const msg = document.getElementById('cameraMsg');
   msg.textContent = 'Starting the camera…';
@@ -367,9 +368,15 @@ async function snapCamera() {
   const cv = document.createElement('canvas');
   cv.width = v.videoWidth; cv.height = v.videoHeight;
   cv.getContext('2d').drawImage(v, 0, 0);
-  const target = state.camera || {};
   closeCamera();
-  const blob = await shrinkImage(cv.toDataURL('image/jpeg', 0.92));
+  keepPicture(cv.toDataURL('image/jpeg', 0.92));
+}
+// Saves a picture just taken (a file, or a data URL from the webcam) where Take picture was tapped.
+async function keepPicture(src) {
+  const target = state.camera || {};
+  const form = state.rec;
+  let blob;
+  try { blob = await shrinkImage(src); } catch (e) { alert(e.message || e); return; }
   const rec = { id: uid(target.to === 'photo' ? 'vp' : 'rc'), name: `${target.to === 'photo' ? 'Picture' : 'Receipt'} ${new Date().toLocaleDateString()}`, type: 'image', added: new Date().toISOString() };
   try { await Files.put(rec.id, blob); } catch (e) { alert(`The picture couldn't be saved: ${e.message || e}`); return; }
   if (target.to === 'photo') {
@@ -377,7 +384,9 @@ async function snapCamera() {
     if (!veh) return;
     veh.photos.push(rec);
     save(); render();
-  } else if (state.rec) {
+  } else {
+    if (!form || state.rec !== form) { Files.del(rec.id); return; }
+    readRecForm();
     state.rec.draft.receipts.push(rec);
     state.rec.addedFiles.push(rec.id);
     renderRecModal();
@@ -1138,7 +1147,7 @@ const GUIDE = {
     <ul>
       <li>Fill in the date, the miles or hours at the time, what was done (pick the <b>kind of job</b> for maintenance), parts, who did it, cost and notes. If the miles or hours are higher than the vehicle's, the vehicle's are moved up to match.</li>
       <li><b>Next due</b> (maintenance only): a date, or miles / hours, or both, for the next time. The quick buttons add 3, 6 or 12 months, or the usual miles or hours, to this record. It then shows on <b>Coming Up</b>.</li>
-      <li><b>Receipts and pictures</b>: <b>📎 Add file</b> takes photos or PDFs ; <b>📷 Take picture</b> uses the camera. Easiest: add the record with Hoard on your phone and take the receipt's picture there; with an online account it shows on your PC too. Click a receipt to see it large or save a copy; ✕ removes it.</li>
+      <li><b>Receipts and pictures</b>: <b>📎 Add file</b> takes photos or PDFs ; <b>📷 Take picture</b> uses the PC's webcam, or your phone's own camera. Easiest: add the record with Hoard on your phone and take the receipt's picture there; with an online account it shows on your PC too. Click a receipt to see it large or save a copy; ✕ removes it.</li>
       <li>Nothing is saved until you click <b>Add to the log</b> / <b>Save changes</b>; <b>Cancel</b> (or Esc) throws the changes away.</li>
     </ul>` },
   log: { title: 'Maintenance Log', html: `

@@ -85,6 +85,7 @@
         show('light', !!caps.torch);
         if (caps.focusMode && caps.focusMode.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
         el('light').dataset.on = '';
+        lightLabel();
         const video = el('video');
         video.srcObject = stream;
         video.play().catch(() => {});
@@ -149,11 +150,30 @@
             if (code && answers.filter((c) => c === code).length > 1) { answers = []; onCode(code); }
         }
     }
+    function lightLabel() {
+        const on = !!el('light').dataset.on;
+        el('light').textContent = on ? '🔦 Light off' : '🔦 Light on';
+        el('light').setAttribute('aria-pressed', on);
+    }
     async function toggleLight() {
         const track = stream && stream.getVideoTracks()[0];
         if (!track) return;
-        const on = !el('light').dataset.on;
-        try { await track.applyConstraints({ advanced: [{ torch: on }] }); el('light').dataset.on = on ? '1' : ''; } catch { show('light', false); }
+        const button = el('light'), on = !button.dataset.on;
+        // Asked for in both ways: a camera may silently skip what's only under "advanced". That list replaces the one from
+        // startCamera, so the focus setting has to be in it again.
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+        const more = [{ torch: on }];
+        if (caps.focusMode && caps.focusMode.includes('continuous')) more.push({ focusMode: 'continuous' });
+        let failed = false;
+        try { await track.applyConstraints({ torch: on, advanced: more }); } catch (e) { console.warn('Light', e); failed = true; }
+        if (!box || !stream || stream.getVideoTracks()[0] !== track) return;
+        if (failed) { show('light', false); say("This camera's light can't be used from Hoard. Hold the book near a lamp or a window instead.", true); return; }
+        button.dataset.on = on ? '1' : '';
+        lightLabel();
+        // Some phones say yes and do nothing. Older iPhones report the old state, so this is only a hint.
+        const now = track.getSettings ? track.getSettings().torch : undefined;
+        if (on && now === false) say("If the light didn't come on, your phone doesn't let Hoard use it. Hold the book near a lamp or a window instead.", true);
+        else if (scanning) say(aim());
     }
     async function readPhoto(file) {
         say('Reading the photo…');
@@ -295,7 +315,10 @@
         box = document.createElement('div');
         box.id = 'book-scan';
         box.className = 'fixed inset-0 z-[90] bg-black/80 flex items-start justify-center overflow-y-auto p-3 sm:p-6';
-        box.style.paddingTop = 'max(0.75rem, env(safe-area-inset-top))';
+        // Some iOS versions say 0 for the status bar's height in a Home Screen app (WebKit bug 301994), and taps on
+        // anything under that bar never arrive, so the X keeps clear of it there whatever the phone says.
+        const homeScreen = navigator.standalone && window.innerHeight > window.innerWidth;
+        box.style.paddingTop = `max(${homeScreen ? '4rem' : '0.75rem'}, env(safe-area-inset-top))`;
         box.style.paddingBottom = 'max(0.75rem, env(safe-area-inset-bottom))';
         box.innerHTML = `
             <div role="dialog" aria-modal="true" aria-label="Scan a book" class="w-full max-w-md rounded-2xl border border-slate-600 bg-slate-900 p-4">
@@ -325,6 +348,7 @@
                     </label>
                 </div>
                 <div data-el="result" class="hidden"></div>
+                <button type="button" data-act="close" class="mt-3 w-full px-4 py-3 rounded-lg font-semibold border border-slate-600 text-slate-200 hover:bg-slate-800">Close</button>
             </div>`;
         box.onclick = (e) => {
             const act = e.target.closest('[data-act]')?.dataset.act;
@@ -353,12 +377,12 @@
     }
     function close() {
         if (!box) return;
-        stopCamera();
         scanning = false;
         lookup++;
+        // The window goes first, so trouble with the camera can never keep it on screen.
         box.remove();
-        box = null;
         document.documentElement.style.overflow = '';
+        try { stopCamera(); } finally { box = null; }
     }
 
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });

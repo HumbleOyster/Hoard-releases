@@ -170,13 +170,32 @@
         </div>`;
     }
 
+    // Takes a picture with the phone's own camera app: fn gets the photo as a File, or isn't called when it's cancelled.
+    // An iPhone asks to allow the camera again and again for a camera inside a web page, but never for its own camera
+    // app. False on a PC, where the page shows the webcam itself. Call it straight from the tap.
+    function takePhoto(fn) {
+        const mobile = /iPhone|iPad|iPod|Android/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+        if (!mobile) return false;
+        document.getElementById('hoard-take-photo')?.remove();
+        const input = document.createElement('input');
+        input.id = 'hoard-take-photo';
+        input.type = 'file';
+        input.accept = 'image/*';
+        input.setAttribute('capture', 'environment');
+        input.style.display = 'none';
+        input.onchange = () => { const file = input.files[0]; input.remove(); if (file) fn(file); };
+        document.body.appendChild(input);
+        input.click();
+        return true;
+    }
+
     const style = document.createElement('style');
     style.id = 'hoard-phone-style';
     style.textContent = css;
     document.head.appendChild(style);
     apply();
     media.addEventListener('change', () => { apply(); window.dispatchEvent(new Event('hoard:phone')); });
-    window.HoardPhone = { on, openMenu, closeMenu, sortBar };
+    window.HoardPhone = { on, openMenu, closeMenu, sortBar, takePhoto };
     if (document.body && document.readyState !== 'loading') start();
     else document.addEventListener('DOMContentLoaded', start);
 })();
