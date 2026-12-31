@@ -58,6 +58,8 @@
         if (code === 'user_already_exists' || code === 'email_exists' || raw.includes('already registered')) return 'There is already an online account with this email. Use Sign in instead.';
         if (code === 'weak_password' || raw.includes('password should')) return 'That password is too short or too simple. Use at least 6 characters.';
         if (code === 'same_password') return 'That is already your online password. Pick a different one.';
+        if (code === 'otp_expired') return 'That code is wrong or too old. Check it, or send a new one.';
+        if (code === 'email_address_not_authorized') return 'Reset emails aren\'t switched on yet. Ask Bob.';
         if (code === 'email_not_confirmed' || raw.includes('not confirmed')) return 'This account\'s email hasn\'t been confirmed yet. Click the link in the email Supabase sent, then sign in.';
         if (code === 'email_address_invalid' || raw.includes('invalid format') || raw.includes('email address')) return 'That email address isn\'t accepted. Check it for typos.';
         if (code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit' || status === 429) return 'Too many tries in a short time. Wait a minute and try again.';
@@ -80,8 +82,13 @@
         let json = null;
         try { json = text ? JSON.parse(text) : null; } catch { json = null; }
         if (!res.ok) {
+            if (res.status >= 500 && path === '/auth/v1/recover') throw new CloudError('The email couldn\'t be sent. Try again in a few minutes; if it keeps failing, tell Bob.', 'email');
             if (res.status >= 500 || res.status === 0) throw new CloudError(OFFLINE_MESSAGE, 'offline');
-            if (path.startsWith('/auth/')) throw new CloudError(friendlyAuthMessage(res.status, json), 'auth');
+            if (path.startsWith('/auth/')) {
+                const err = new CloudError(friendlyAuthMessage(res.status, json), 'auth');
+                err.authCode = json?.error_code || json?.code || null;
+                throw err;
+            }
             if (res.status === 401) throw new CloudError('Your online sign-in has run out. Sign in to your online account again.', 'expired');
             if (res.status === 403) throw new CloudError(`The online service didn't allow this (${json?.message || 'permission denied'}). The Supabase setup script may need running again.`, 'denied');
             const err = new CloudError(`The online service said: ${json?.message || `error ${res.status}`}`, 'error');
@@ -161,6 +168,31 @@
             await call('/auth/v1/user', {
                 method: 'PUT', token: session.accessToken, fetchImpl: opts.fetchImpl, body: { password: next, current_password: current }
             });
+        }
+    }
+
+    // Forgot password: emails a code (Supabase > Auth > Emails, sent through Hoard's own Gmail), typed into Hoard with a
+    // new password. A code instead of a link, so it works the same in the Windows app and on a phone.
+    // Supabase answers the same whether or not the account exists.
+    async function sendResetCode(email, opts = {}) {
+        await call('/auth/v1/recover', { method: 'POST', fetchImpl: opts.fetchImpl, body: { email: String(email).trim().toLowerCase() } });
+    }
+
+    // The code signs you in, once; the session is then used to set the new password.
+    async function checkResetCode(email, code, opts = {}) {
+        const session = sessionFrom(await call('/auth/v1/verify', {
+            method: 'POST', fetchImpl: opts.fetchImpl,
+            body: { type: 'recovery', email: String(email).trim().toLowerCase(), token: String(code).replace(/\s/g, '') }
+        }));
+        if (!session) throw new CloudError('That code is wrong or too old. Send a new one.', 'auth');
+        return session;
+    }
+
+    async function setNewPassword(session, password, opts = {}) {
+        try {
+            await call('/auth/v1/user', { method: 'PUT', token: session.accessToken, fetchImpl: opts.fetchImpl, body: { password } });
+        } catch (err) {
+            if (err.authCode !== 'same_password') throw err; // It already is the password, so there's nothing to change.
         }
     }
 
@@ -908,7 +940,7 @@
 
     const api = {
         CONFIG, COLLECTION_KEYS, CloudError,
-        signUp, signIn, signInAs, changePassword, onlineName, setOnlineName, refresh, signOut,
+        signUp, signIn, signInAs, changePassword, sendResetCode, checkResetCode, setNewPassword, onlineName, setOnlineName, refresh, signOut,
         getLink, saveLink, accessToken,
         listOnline, uploadAll, sameData, stableStringify,
         describe, isEmpty, label, saveBackup,
