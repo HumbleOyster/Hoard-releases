@@ -144,12 +144,14 @@
         strip.className = 'hoard-strip';
         strip.innerHTML = `<button type="button" title="Open the sidebar" aria-label="Open the sidebar" class="${stripBtn}" data-act="open">»</button>
             <button type="button" title="Back" aria-label="Back" class="${stripBtn}" data-act="back">←</button>
+            ${aside.querySelector('#side-search') ? `<button type="button" title="Search" aria-label="Search" class="${stripBtn}" data-act="search"><svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg></button>` : ''}
             <button type="button" title="User guide" aria-label="User guide" class="${stripBtn} font-bold" data-act="guide">?</button>
             ${pageKey() === 'support.html' ? '' : `<button type="button" title="Support" aria-label="Support" class="${stripBtn}" data-act="support">✉</button>`}`;
         strip.onclick = (e) => {
             const act = e.target.closest('[data-act]')?.dataset.act;
             if (act === 'open') setCollapsed(false);
             else if (act === 'back') back();
+            else if (act === 'search' && typeof window.openSideSearch === 'function') window.openSideSearch();
             else if (act === 'guide' && typeof window.openGuide === 'function') window.openGuide();
             else if (act === 'support') openSupport();
         };

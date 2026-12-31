@@ -28,6 +28,28 @@
             -webkit-box-orient: vertical;
             overflow: hidden;
         }
+        /* Set tiles at a chosen size (tileSize): the picture grows and shrinks with the tile. */
+        .lego-sized .lego-pic { height: auto; aspect-ratio: 7 / 5; }
+        .lego-phone { display: grid; gap: 0.75rem; grid-template-columns: repeat(var(--per-row), minmax(0, 1fr)); }
+        @media (orientation: landscape) { .lego-phone { grid-template-columns: repeat(var(--per-row-wide), minmax(0, 1fr)); } }
+        /* A small tile, however it got small: tighter spacing, and nothing side by side that doesn't fit. */
+        .lego-tile { container-type: inline-size; }
+        @container (max-width: 215px) {
+            .lego-tile .lego-number { top: auto; bottom: 0.25rem; left: 0.25rem; }
+            .lego-tile .lego-marks { top: 0.25rem; right: 0.25rem; }
+            .lego-tile .lego-body { padding: 0.5rem; }
+            .lego-tile .lego-body h3 { font-size: 0.875rem; line-height: 1.25; }
+            .lego-tile .lego-facts { font-size: 0.75rem; }
+            .lego-tile .lego-copies { padding: 0.5rem; }
+            .lego-tile .lego-split { flex-direction: column; align-items: stretch; gap: 0.125rem; }
+            .lego-tile .lego-split input { width: 100%; min-width: 0; }
+            .lego-tile .lego-body > button { padding: 0.5rem 0.25rem; font-size: 0.75rem; line-height: 1rem; }
+        }
+        @container (max-width: 140px) {
+            .lego-tile .lego-marks > span { padding: 0.125rem 0.25rem; font-size: 0.65rem; }
+            .lego-tile .lego-owned { display: none; }
+            .lego-tile .lego-copies { padding: 0.375rem; }
+        }
     </style>
 </head>
 <body class="bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 text-white min-h-screen">
@@ -62,6 +84,9 @@
             collectionFilterStatus: 'all', // 'all' | 'boxed' | 'built'
             collectionFilterPaid: 'all', // 'all' | 'missing' | 'priced'
             minifigsSearchQuery: '',
+            wishlistSearchQuery: '',
+            searchFrom: null,        // the page an all-sets search was started from, for its Back button
+            phoneFiltersOpen: false,
             limit: PAGE_SIZE,
             catalogStatus: 'loading', // 'loading' | 'ready' | 'offline'
             catalogDate: null
@@ -279,7 +304,62 @@
             Object.keys(state.collection).forEach(id => { const m = metaFor(id); if (m) meta[id] = m; });
             Object.keys(state.wishlist).forEach(id => { if (!meta[id]) { const m = metaFor(id); if (m) meta[id] = m; } });
             savedMeta = meta;
-            CollectorStore.saveCollection('lego', { collection: state.collection, wishlist: state.wishlist, meta }, legoView.ownerId);
+            CollectorStore.saveCollection('lego', { ...CollectorStore.loadCollection('lego', legoView.ownerId), collection: state.collection, wishlist: state.wishlist, meta }, legoView.ownerId);
+        }
+
+        // ---- How the page looks: picture size and folded filters ----
+        // Saved in the signed-in user's own LEGO data (also while looking at someone else's collection):
+        // tileSize (px per tile, 0 = automatic), phonePerRow (1-3) and filtersClosed.
+        const looks = (({ tileSize, phonePerRow, filtersClosed }) => ({
+            tileSize: Number(tileSize) || 0,
+            phonePerRow: [1, 2, 3].includes(phonePerRow) ? phonePerRow : 2,
+            filtersClosed: !!filtersClosed
+        }))(CollectorStore.loadCollection('lego', legoView.viewerId));
+        function saveLook(key, value) {
+            looks[key] = value;
+            CollectorStore.saveCollection('lego', { ...CollectorStore.loadCollection('lego', legoView.viewerId), [key]: value }, legoView.viewerId);
+        }
+        // On a phone the open filters fill half the screen, so they start folded on every visit; the saved choice is the PC's.
+        const filtersClosed = () => HoardPhone.on() ? !state.phoneFiltersOpen : looks.filtersClosed;
+        function toggleFilters() {
+            if (HoardPhone.on()) state.phoneFiltersOpen = !state.phoneFiltersOpen;
+            else saveLook('filtersClosed', !looks.filtersClosed);
+            refreshHeader();
+        }
+        function gridAttrs() {
+            if (HoardPhone.on()) return `class="lego-grid lego-phone lego-sized" style="--per-row: ${looks.phonePerRow}; --per-row-wide: ${looks.phonePerRow * 2}"`;
+            return looks.tileSize ? `class="lego-grid lego-sized grid gap-4" style="grid-template-columns: repeat(auto-fill, minmax(${looks.tileSize}px, 1fr))"`
+                : 'class="lego-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 min-[1900px]:grid-cols-6 min-[2300px]:grid-cols-7 gap-4"';
+        }
+        // Resizes the tiles on screen without redrawing them, so dragging the slider is smooth.
+        function applyGridSize() {
+            const box = document.createElement('div');
+            box.innerHTML = `<div ${gridAttrs()}></div>`;
+            const { className, style } = box.firstChild;
+            document.querySelectorAll('.lego-grid').forEach(g => { g.className = className; g.style.cssText = style.cssText; });
+        }
+        function setTileSize(value, save) {
+            looks.tileSize = Math.min(480, Math.max(140, Number(value) || 260));
+            applyGridSize();
+            const out = document.getElementById('tile-size-out');
+            if (out) out.textContent = looks.tileSize + ' px';
+            if (save) { saveLook('tileSize', looks.tileSize); refreshHeader(); }
+        }
+        function resetTileSize() { saveLook('tileSize', 0); applyGridSize(); refreshHeader(); }
+        function setPerRow(n) { saveLook('phonePerRow', n); applyGridSize(); refreshHeader(); }
+        function sizeControl() {
+            if (HoardPhone.on()) return `
+                <div role="group" aria-label="Sets per row" class="shrink-0 flex items-center gap-2 text-xs text-slate-400">Per row
+                    <span class="flex rounded-lg border border-slate-700 overflow-hidden">${[1, 2, 3].map(n => `<button onclick="setPerRow(${n})" aria-pressed="${n === looks.phonePerRow}" class="w-9 h-9 text-sm font-bold ${n === looks.phonePerRow ? 'bg-red-500 text-white' : 'bg-slate-800/80 text-slate-300'}">${n}</button>`).join('')}</span>
+                </div>`;
+            const n = looks.tileSize;
+            return `
+                <div class="flex items-center gap-2">
+                    <label class="text-sm font-semibold text-slate-300" for="tile-size">Picture size:</label>
+                    <input id="tile-size" type="range" min="140" max="480" step="10" value="${n || 260}" oninput="setTileSize(this.value, false)" onchange="setTileSize(this.value, true)" class="w-36 accent-red-500 cursor-pointer" title="Drag to show bigger or smaller pictures" />
+                    <span id="tile-size-out" class="text-xs text-slate-400 w-12">${n ? n + ' px' : 'Auto'}</span>
+                    ${n ? '<button onclick="resetTileSize()" class="text-xs text-slate-400 hover:text-white underline">Auto</button>' : ''}
+                </div>`;
         }
 
         // Refresh the saved snapshots when the catalog has better names/themes than what's saved.
@@ -352,7 +432,7 @@
             addSet(id);
         }
         function go(view, extra = {}) {
-            Object.assign(state, { view, limit: PAGE_SIZE }, extra);
+            Object.assign(state, { view, limit: PAGE_SIZE, searchFrom: null }, extra);
             render();
             window.scrollTo(0, 0);
         }
@@ -388,10 +468,6 @@
             }[how] || ((a, b) => 0);
             return [...list].sort(by);
         }
-        const searchIcon = (size = 'w-6 h-6', left = 'left-4') => `
-            <svg class="${size} absolute ${left} top-1/2 transform -translate-y-1/2 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>`;
         const heartPath = 'M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z';
         const emptyBox = (icon, title, text, button = '') => `
             <div class="text-center py-20 bg-slate-800/30 rounded-2xl border border-slate-700/50">
@@ -421,27 +497,27 @@
             const figs = minifigCount(s);
             const id = esc(s.id);
             return `
-                <div class="bg-slate-800/30 rounded-xl border ${wish ? 'border-pink-500/30' : owned ? 'border-red-500/40' : 'border-slate-700/50'} overflow-hidden flex flex-col">
+                <div class="bg-slate-800/30 rounded-xl border ${wish ? 'border-pink-500/30' : owned ? 'border-red-500/40' : 'border-slate-700/50'} overflow-hidden flex flex-col lego-tile">
                     <div class="relative bg-gradient-to-b from-slate-600/60 to-slate-700/40">
-                        ${imgTag(s.img, s.name, 'w-full h-44 p-2')}
-                        <div class="absolute top-2 left-2 px-2 py-0.5 rounded bg-slate-900/80 text-xs text-slate-200">#${id}</div>
-                        <div class="absolute top-2 right-2 flex items-center gap-1">
-                            ${owned ? `<span class="px-2 py-1 bg-red-500 text-white text-xs font-semibold rounded">Owned ×${c.quantity}</span>` : ''}
+                        ${imgTag(s.img, s.name, 'lego-pic w-full h-44 p-2')}
+                        <div class="lego-number absolute top-2 left-2 px-2 py-0.5 rounded bg-slate-900/80 text-xs text-slate-200">#${id}</div>
+                        <div class="lego-marks absolute top-2 right-2 flex items-center gap-1">
+                            ${owned ? `<span class="px-2 py-1 bg-red-500 text-white text-xs font-semibold rounded"><span class="lego-owned">Owned </span>×${c.quantity}</span>` : ''}
                             <button data-id="${id}" onclick="toggleWishlist(this.dataset.id)" class="w-8 h-8 rounded-lg ${wished ? 'bg-pink-500 text-white' : 'bg-slate-900/80 text-slate-300'} flex items-center justify-center hover:scale-110 transition-transform" title="${wished ? 'Remove from wish list' : 'Add to wish list'}">
                                 <svg class="w-5 h-5" fill="${wished ? 'currentColor' : 'none'}" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${heartPath}" /></svg>
                             </button>
                         </div>
                     </div>
-                    <div class="p-4 flex flex-col flex-1">
+                    <div class="lego-body p-4 flex flex-col flex-1">
                         <div class="text-xs text-slate-400 mb-1 truncate">${theme.icon} ${esc(theme.name)}${s.subtheme ? ` · ${esc(s.subtheme)}` : ''}</div>
                         <h3 class="font-bold mb-2 clamp-2" title="${esc(s.name)}">${esc(s.name)}</h3>
-                        <div class="text-sm space-y-1 mb-3 mt-auto">
+                        <div class="lego-facts text-sm space-y-1 mb-3 mt-auto">
                             <div class="flex justify-between"><span class="text-slate-400">Year:</span><span>${s.year || '—'}</span></div>
                             <div class="flex justify-between"><span class="text-slate-400">Pieces:</span><span>${(s.pieces || 0).toLocaleString()}</span></div>
                             <div class="flex justify-between"><span class="text-slate-400">Minifigs:</span><span class="text-amber-400">${figs}</span></div>
                         </div>
                         ${owned ? `
-                            <div class="bg-slate-700/50 rounded-lg p-3 mb-2">
+                            <div class="lego-copies bg-slate-700/50 rounded-lg p-3 mb-2">
                                 <div class="flex items-center justify-between">
                                     <button data-id="${id}" onclick="removeSet(this.dataset.id)" class="w-8 h-8 bg-red-500/20 hover:bg-red-500/30 rounded flex items-center justify-center" title="Remove one">
                                         <svg class="w-4 h-4 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M20 12H4" /></svg>
@@ -451,13 +527,13 @@
                                         <svg class="w-4 h-4 text-green-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M12 4v16m8-8H4" /></svg>
                                     </button>
                                 </div>
-                                <div class="text-xs text-slate-400 mt-2 flex justify-between">
+                                <div class="lego-split text-xs text-slate-400 mt-2 flex justify-between">
                                     <span>📦 Boxed: ${c.boxed}</span>
                                     <span>🔧 Built: ${c.built}</span>
                                 </div>
                                 <div class="mt-3 pt-3 border-t border-slate-600/50 space-y-2 max-h-40 overflow-y-auto">
                                     ${c.paid.map((v, i) => `
-                                    <label class="flex items-center justify-between gap-2 text-xs text-slate-400">
+                                    <label class="lego-split flex items-center justify-between gap-2 text-xs text-slate-400">
                                         <span class="shrink-0">${c.quantity > 1 ? `Copy ${i + 1} paid` : 'What I paid'}</span>
                                         <span class="flex items-center gap-1 min-w-0">$<input type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${v == null ? '' : v.toFixed(2)}"
                                             data-id="${id}" data-copy="${i}" ${legoView.readOnly ? 'disabled' : ''}
@@ -478,7 +554,7 @@
                     </div>
                 </div>`;
         }
-        const grid = cards => `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 min-[1900px]:grid-cols-6 min-[2300px]:grid-cols-7 gap-4">${cards}</div>`;
+        const grid = cards => `<div ${gridAttrs()}>${cards}</div>`;
 
         // ---- Sidebar ----
         // ---- User guide (Bob's call). KEEP UP TO DATE: any change to how a LEGO page works must update its text here. ----
@@ -486,32 +562,42 @@
             themes: { title: 'Browse Themes', html: `
                 <p>Every LEGO theme, one tile each, with a picture of its biggest set, how many sets it has, its years, and how many you own. <b>Current</b> means it had sets this year or last.</p>
                 <ul>
-                    <li>Type in the search box to find a theme (sub-theme names match too).</li>
+                    <li>Type in the sidebar's search box to find a theme (sub-theme names match too).</li>
                     <li>Sort by Newest first, A to Z or Most sets.</li>
                     <li>Click a theme to see its sets.</li>
                 </ul>` },
             sets: { title: 'A theme\'s sets', html: `
                 <p>Every set in the theme.</p>
                 <ul>
-                    <li>Search by name or set number, pick a <b>sub-theme</b>, sort (newest, oldest, set number, name, most pieces), and show all, owned or not-owned sets.</li>
+                    <li>Type in the sidebar's search box to find a set by name or number.</li>
+                    <li>Pick a <b>sub-theme</b>, sort (newest, oldest, set number, name, most pieces), and show all, owned or not-owned sets. <b>Hide filters</b> folds these away.</li>
                     <li>Results come in pages; <b>Show more</b> loads the next lot.</li>
                     <li><b>Back to Themes</b> returns to the theme list.</li>
                 </ul>` },
             search: { title: 'Search Sets', html: `
-                <p>Type at least two letters to search every LEGO set by name, set number or theme (e.g. "Millennium Falcon", "75192", "Hogwarts"). An exact set number comes first, then the newest sets.</p>` },
+                <p>Type at least two letters in the sidebar's search box to search every LEGO set by name, set number or theme (e.g. "Millennium Falcon", "75192", "Hogwarts"). An exact set number comes first, then the newest sets.</p>
+                <p>From any other LEGO page, press <b>Enter</b> in the search box to get here; the <b>Back</b> button returns to that page.</p>` },
             collection: { title: 'My Collection', html: `
                 <p>Every set you own, with your total sets, pieces and minifigures at the top.</p>
                 <ul>
-                    <li>Search by name, number or theme; show <b>Boxed and built</b>, <b>Boxed only</b> or <b>Built only</b> (a set with copies of both shows under both); pick a theme; show only sets with <b>No price yet</b>; and sort.</li>
+                    <li>Type in the sidebar's search box to find a set by name, number or theme.</li>
+                    <li>Show <b>Boxed and built</b>, <b>Boxed only</b> or <b>Built only</b> (a set with copies of both shows under both); pick a theme; show only sets with <b>No price yet</b>; and sort.</li>
+                    <li><b>Hide filters</b> folds the filters away and <b>Show filters</b> brings them back; Hoard remembers it. While they're folded, the button names the filters that are still on.</li>
                     <li>Fill in <b>What I paid</b> on each set (one box per copy). <b>Collection Value</b> in the sidebar adds up those prices; a copy with an empty box adds nothing and is counted under it as having no price yet.</li>
                     <li><b>Clear Filters</b> shows everything again.</li>
                 </ul>` },
             minifigs: { title: 'My Minifigs', html: `
                 <p>The real minifigures that come in the sets you own (from each set's parts list), with a picture, how many you have (×N) and which sets they come from.</p>
-                <ul><li>Search by minifigure name, or by a set's name, number or theme.</li></ul>` },
+                <ul><li>Use the sidebar's search box to search by minifigure name, or by a set's name, number or theme.</li></ul>` },
             wishlist: { title: 'My Wish List', html: `
-                <p>Sets you've marked with the heart, newest first.</p>
+                <p>Sets you've marked with the heart, newest first. The sidebar's search box finds one by name, number or theme.</p>
                 <ul><li><b>Add to Collection</b> on a wish list set moves it into My Collection and off the wish list. Click the heart again to drop it.</li></ul>` },
+            finding: { title: 'Search box and picture size', html: `
+                <ul>
+                    <li>The search box at the top of the sidebar narrows the page you're on as you type. <b>Enter</b> searches every LEGO set. <b>✕</b> or Esc clears it. With the sidebar shrunk, the magnifying glass opens it.</li>
+                    <li><b>Picture size</b> makes the set tiles and their pictures bigger or smaller on every page that lists sets, and Hoard remembers it. <b>Auto</b> goes back to the normal size.</li>
+                    <li>On a phone, <b>Search</b> at the bottom opens the search box, and <b>Per row</b> shows 1, 2 or 3 sets side by side.</li>
+                </ul>` },
             tiles: { title: 'Set tiles (every page)', html: `
                 <ul>
                     <li>Pictures are shown without their white background (old box pictures, minifigure photos on a grey backdrop, and pictures Hoard can't read stay as they are).</li>
@@ -531,7 +617,7 @@
             const pages = ['themes', 'sets', 'search', 'collection', 'minifigs', 'wishlist'];
             HoardGuide.open({
                 label: 'LEGO', title: GUIDE[key].title, html: GUIDE[key].html,
-                sections: [GUIDE.tiles, GUIDE.data],
+                sections: [GUIDE.finding, GUIDE.tiles, GUIDE.data],
                 others: pages.filter(k => k !== key).map(k => GUIDE[k]),
             });
         }
@@ -543,6 +629,72 @@
                     <span class="font-medium">${label}</span>
                 </button>`;
         }
+        // ---- The sidebar's search box (Bob's call, 1.9.83, like Card Vault's) ----
+        // Typing narrows the page you're on; Enter searches every LEGO set, with a Back button to where you were.
+        const SIDE_SEARCH = {
+            themes: ['themesSearchQuery', 'Search themes...'],
+            sets: ['setsSearchQuery', 'Search this theme...'],
+            search: ['searchQuery', 'Search all LEGO sets...'],
+            collection: ['collectionSearchQuery', 'Search my sets...'],
+            minifigs: ['minifigsSearchQuery', 'Search my minifigs...'],
+            wishlist: ['wishlistSearchQuery', 'Search my wish list...']
+        };
+        const searchField = () => SIDE_SEARCH[state.view][0];
+        function sideSearchHtml() {
+            const [field, hint] = SIDE_SEARCH[state.view];
+            return `
+                        <div class="mb-4">
+                            <div class="relative">
+                                <input type="text" id="side-search" value="${esc(state[field])}" placeholder="${hint}" aria-label="${hint}" autocomplete="off"
+                                    oninput="typeSideSearch(this.value)" onkeydown="if (event.key === 'Enter') runSideSearch(); else if (event.key === 'Escape') clearSideSearch()"
+                                    class="peer w-full bg-slate-800/70 text-white rounded-lg pl-9 pr-8 py-2.5 text-sm border border-slate-600 focus:outline-none focus:border-red-500 placeholder-slate-500" />
+                                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                                <button onclick="clearSideSearch()" title="Clear the search" aria-label="Clear the search" class="peer-placeholder-shown:hidden absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded text-slate-400 hover:text-white hover:bg-slate-600">✕</button>
+                            </div>
+                            ${state.view === 'search' ? '' : '<button onclick="runSideSearch()" class="mt-1.5 w-full text-left text-xs text-slate-400 hover:text-red-300 bg-transparent border-0 cursor-pointer"><b>Enter</b> searches all LEGO sets</button>'}
+                        </div>`;
+        }
+        let searchTimer;
+        function typeSideSearch(value) {
+            state[searchField()] = value;
+            state.limit = PAGE_SIZE;
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(refreshResults, 150);
+        }
+        function clearSideSearch() {
+            clearTimeout(searchTimer);
+            state[searchField()] = '';
+            state.limit = PAGE_SIZE;
+            const box = document.getElementById('side-search');
+            if (box) box.value = '';
+            refreshResults();
+        }
+        function runSideSearch() {
+            clearTimeout(searchTimer);
+            const field = searchField(), words = state[field].trim();
+            if (!words) return openSideSearch();
+            if (state.view === 'search') return refreshResults();
+            // The words were for all sets, so the page behind the results isn't narrowed by them.
+            state[field] = '';
+            go('search', { searchQuery: words, searchFrom: { view: state.view, scroll: window.scrollY, limit: state.limit } });
+        }
+        function closeSearch() {
+            const from = state.searchFrom;
+            go(from.view, { limit: from.limit });
+            window.scrollTo(0, from.scroll);
+        }
+        // Also used by the shrunk sidebar's magnifying glass and the phone's Search button.
+        function openSideSearch() {
+            if (HoardSidebar.isCollapsed()) HoardSidebar.setCollapsed(false);
+            const box = document.getElementById('side-search');
+            if (box) { box.focus({ preventScroll: true }); box.select(); }
+        }
+        // The box can be out of sight (shrunk sidebar, phone menu), so the page says what it's narrowed to.
+        const searchNote = () => {
+            const words = state[searchField()].trim();
+            return words ? ` for "${esc(words)}" <button onclick="clearSideSearch()" class="ml-1 underline hover:text-white">Clear search</button>` : '';
+        };
+
         function sidebar() {
             const stats = getStats();
             const v = state.view;
@@ -554,10 +706,11 @@
             return `
                 <aside data-sidebar class="w-64 shrink-0 min-h-screen border-r border-slate-700/50 bg-slate-900/30 backdrop-blur-sm p-6">
                     <div class="sticky top-6">
-                        <button onclick="window.location.href='index (1).html'" class="mb-8 flex items-center gap-2 text-slate-400 hover:text-white transition-colors duration-200 group w-full bg-transparent border-0 cursor-pointer">
+                        <button onclick="window.location.href='index (1).html'" class="mb-6 flex items-center gap-2 text-slate-400 hover:text-white transition-colors duration-200 group w-full bg-transparent border-0 cursor-pointer">
                             <svg class="w-5 h-5 transform transition-transform group-hover:-translate-x-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
                             <span class="font-medium">Back to All Collections</span>
                         </button>
+                        ${sideSearchHtml()}
                         <nav class="space-y-2">
                             ${navButton('themes', 'Browse Themes', 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10', v === 'themes' || v === 'sets')}
                             ${navButton('search', 'Search Sets', 'M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z', v === 'search')}
@@ -586,35 +739,57 @@
                 </aside>`;
         }
 
-        function page(header, controls, results) {
+        // The page's banner stays at the top while you scroll: back button, title, picture size and the page's filters.
+        // back: [what it runs, its label]; side: always shown on the right; filters: fold away behind Hide filters;
+        // active: the names of the filters in use, so folded filters never hide sets without saying so.
+        function headerHtml({ back, title, sub, side = '', filters = '', active = [] }) {
+            const closed = filtersClosed();
+            const phoneSize = filters && HoardPhone.on() ? sizeControl() : '';
+            return `
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+                    ${back ? `
+                    <button onclick="${back[0]}" class="shrink-0 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-300 hover:text-white hover:border-red-500/60 transition-colors group">
+                        <svg class="w-5 h-5 transform transition-transform group-hover:-translate-x-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
+                        <span class="font-medium">${back[1]}</span>
+                    </button>` : ''}
+                    <div class="min-w-0">
+                        <h1 class="text-3xl font-black">${title}</h1>
+                        <p class="text-slate-400 text-sm">${sub}</p>
+                    </div>
+                    <div class="ml-auto flex flex-wrap items-center justify-end gap-3">
+                        ${side}${phoneSize}
+                        ${filters ? `
+                        <button onclick="toggleFilters()" aria-expanded="${!closed}" title="${closed ? 'Show the filters' : 'Hide the filters'}" class="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-semibold rounded-lg border transition-colors ${closed && active.length
+                            ? 'bg-amber-500/20 border-amber-500/50 text-amber-300 hover:bg-amber-500/30' : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:text-white hover:border-red-500/60'}">
+                            <span>${closed ? 'Show filters' : 'Hide filters'}${closed && active.length ? ` · on: ${active.join(', ')}` : ''}</span>
+                            <svg class="w-4 h-4 transition-transform ${closed ? '' : 'rotate-180'}" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" /></svg>
+                        </button>` : ''}
+                    </div>
+                </div>
+                ${filters && !closed ? `<div id="lego-filters" class="mt-3 flex flex-wrap gap-3 items-center">${filters}${HoardPhone.on() ? '' : sizeControl()}</div>` : ''}`;
+        }
+        function pageHtml(view) {
             return `
                 <div class="flex min-h-screen">
                     ${sidebar()}
                     <div class="flex-1 min-w-0">
-                        <div class="sticky top-0 z-10 bg-slate-900/95 backdrop-blur-sm border-b border-slate-700/50">
-                            <header class="pt-10 pb-6 px-6 lg:px-8"><div class="max-w-[2400px] mx-auto">${header}</div></header>
-                            ${controls ? `<div class="px-8 pb-6"><div class="max-w-[2400px] mx-auto">${controls}</div></div>` : ''}
-                        </div>
-                        <main class="px-8 pb-20"><div class="max-w-[2400px] mx-auto pt-6"><div id="results">${results}</div></div></main>
+                        <header class="sticky top-0 z-10 bg-slate-900/95 backdrop-blur-sm border-b border-slate-700/50 py-4 px-8"><div id="lego-header" class="max-w-[2400px] mx-auto">${headerHtml(view.header())}</div></header>
+                        <main class="px-8 pb-20"><div class="max-w-[2400px] mx-auto pt-6"><div id="results">${view.results()}</div></div></main>
                     </div>
                 </div>`;
         }
-        const bigSearch = (id, placeholder) => `
-            <div class="relative max-w-3xl">
-                <input id="${id}" type="text" placeholder="${placeholder}" autocomplete="off"
-                    class="w-full bg-slate-800/50 text-white rounded-xl px-5 py-4 pl-12 text-lg border border-slate-700/50 focus:outline-none focus:border-red-500 transition-colors placeholder-slate-500" />
-                ${searchIcon()}
-            </div>`;
-        const smallSearch = (id, placeholder) => `
-            <div class="flex-1 relative min-w-[200px]">
-                <input id="${id}" type="text" placeholder="${placeholder}" autocomplete="off"
-                    class="w-full bg-slate-700 text-white rounded-lg px-4 py-2 pl-10 text-sm border border-slate-600 focus:outline-none focus:border-red-500 transition-colors" />
-                ${searchIcon('w-5 h-5', 'left-3')}
-            </div>`;
-        const selectBox = (onchange, value, options) => `
-            <select onchange="${onchange}" class="bg-slate-700 text-white rounded-lg px-3 py-2 text-sm border border-slate-600 cursor-pointer max-w-[14rem]">
-                ${options.map(([v, label]) => `<option value="${esc(v)}" ${value === v ? 'selected' : ''}>${esc(label)}</option>`).join('')}
+        // A filter changed: back to the top, so you see the first of the sets that match.
+        function setFilter(field, value) {
+            state[field] = value;
+            state.limit = PAGE_SIZE;
+            window.scrollTo(0, 0);
+            refreshResults();
+        }
+        const selectBox = (field, label, options) => `
+            <select onchange="setFilter('${field}', this.value)" aria-label="${label}" title="${label}" class="bg-slate-700 text-white rounded-lg px-3 py-2 text-sm border border-slate-600 cursor-pointer max-w-[14rem]">
+                ${options.map(([v, text]) => `<option value="${esc(v)}" ${state[field] === v ? 'selected' : ''}>${esc(text)}</option>`).join('')}
             </select>`;
+        const SORTS = [['newest', 'Newest'], ['oldest', 'Oldest'], ['number', 'Set number'], ['name', 'Name'], ['pieces', 'Most pieces']];
         const loadingNote = () => state.catalogStatus === 'loading' ? `
             <div class="mb-6 p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-sm">
                 Downloading every LEGO theme and set from Rebrickable. This happens once a week and takes a few seconds; the short built-in list shows until it's done.
@@ -623,17 +798,10 @@
         // ---- Views ----
         const views = {
             themes: {
-                inputs: { themesSearchInput: 'themesSearchQuery' },
-                page() {
-                    return page(
-                        `<h1 class="text-5xl font-black mb-2">🧱 LEGO Themes</h1>
-                         <p class="text-slate-400 text-lg">Every LEGO theme. Pick one to see all of its sets.</p>`,
-                        `<div class="flex flex-wrap gap-4 items-center">
-                            <div class="flex-1 min-w-[240px]">${bigSearch('themesSearchInput', 'Search themes...')}</div>
-                            ${selectBox("state.themesSort=this.value; refreshResults()", state.themesSort, [['newest', 'Newest first'], ['az', 'A to Z'], ['most', 'Most sets']])}
-                        </div>`,
-                        this.results());
-                },
+                header: () => ({
+                    title: '🧱 LEGO Themes', sub: 'Every LEGO theme. Pick one to see all of its sets.',
+                    side: selectBox('themesSort', 'Sort by', [['newest', 'Newest first'], ['az', 'A to Z'], ['most', 'Most sets']])
+                }),
                 results() {
                     const q = state.themesSearchQuery.trim().toLowerCase();
                     let list = legoThemes.filter(t => !q || t.name.toLowerCase().includes(q) || t.subthemes.some(s => s.toLowerCase().includes(q)));
@@ -644,7 +812,7 @@
                     const thisYear = new Date().getFullYear();
                     if (!list.length) return loadingNote() + emptyBox('🔍', 'No Themes Found', 'Try a different search term');
                     return loadingNote() + `
-                        <div class="text-sm text-slate-400 mb-4">${list.length} theme${list.length === 1 ? '' : 's'}</div>
+                        <div class="text-sm text-slate-400 mb-4">${list.length} theme${list.length === 1 ? '' : 's'}${searchNote()}</div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 min-[1900px]:grid-cols-6 min-[2300px]:grid-cols-7 gap-4">
                             ${list.map(t => {
                                 const ownedHere = Object.keys(state.collection).filter(id => setIndex.get(id)?.theme === t.id).length;
@@ -652,7 +820,7 @@
                                 return `
                                 <div data-id="${esc(t.id)}" onclick="go('sets', { selectedTheme: this.dataset.id, setsSearchQuery: '', setsSubtheme: 'all', filterOwned: 'all' })"
                                      class="cursor-pointer bg-slate-800/30 rounded-xl border border-slate-700/50 overflow-hidden hover:scale-[1.03] hover:border-red-500/50 transition-transform flex flex-col">
-                                    <div class="relative h-36 bg-gradient-to-br ${t.color}">
+                                    <div class="relative h-36 bg-gradient-to-b from-slate-600/60 to-slate-700/40">
                                         ${t.img ? `<img ${LegoCutout.attrs(t.img, 'absolute inset-0 w-full h-full object-contain p-2')} alt="" onerror="this.remove()">` : ''}
                                         <div class="absolute bottom-2 left-2 w-10 h-10 rounded-full bg-slate-900/80 flex items-center justify-center text-2xl">${t.icon}</div>
                                         ${current ? '<span class="absolute top-2 right-2 px-2 py-0.5 rounded bg-green-600 text-white text-xs font-semibold">Current</span>' : ''}
@@ -669,24 +837,17 @@
             },
 
             sets: {
-                inputs: { setsSearchInput: 'setsSearchQuery' },
-                page() {
+                header() {
                     const t = themeIndex.get(state.selectedTheme);
-                    const subOptions = [['all', 'All sub-themes'], ...t.subthemes.map(s => [s, s])];
-                    return page(
-                        `<button onclick="go('themes')" class="mb-4 inline-flex items-center gap-2 text-slate-400 hover:text-white transition-colors group">
-                            <svg class="w-5 h-5 transform transition-transform group-hover:-translate-x-1" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
-                            <span class="font-medium">Back to Themes</span>
-                         </button>
-                         <h1 class="text-5xl font-black mb-2">${t.icon} ${esc(t.name)}</h1>
-                         <p class="text-slate-400 text-lg">${t.count.toLocaleString()} sets in this theme${t.yearMin ? `, ${t.yearMin}–${t.yearMax}` : ''}</p>`,
-                        `<div class="flex flex-wrap gap-3 items-center bg-slate-800/30 rounded-xl border border-slate-700/50 p-4">
-                            ${smallSearch('setsSearchInput', 'Search by name or number...')}
-                            ${t.subthemes.length ? selectBox("state.setsSubtheme=this.value; state.limit=PAGE_SIZE; refreshResults()", state.setsSubtheme, subOptions) : ''}
-                            ${selectBox("state.sortBy=this.value; refreshResults()", state.sortBy, [['newest', 'Newest'], ['oldest', 'Oldest'], ['number', 'Set number'], ['name', 'Name'], ['pieces', 'Most pieces']])}
-                            ${selectBox("state.filterOwned=this.value; state.limit=PAGE_SIZE; refreshResults()", state.filterOwned, [['all', 'All'], ['owned', 'Owned'], ['not-owned', 'Not owned']])}
-                        </div>`,
-                        this.results());
+                    return {
+                        back: ["go('themes')", 'Back to Themes'],
+                        title: `${t.icon} ${esc(t.name)}`,
+                        sub: `${t.count.toLocaleString()} sets in this theme${t.yearMin ? `, ${t.yearMin}–${t.yearMax}` : ''}`,
+                        filters: (t.subthemes.length ? selectBox('setsSubtheme', 'Sub-theme', [['all', 'All sub-themes'], ...t.subthemes.map(s => [s, s])]) : '')
+                            + selectBox('sortBy', 'Sort by', SORTS)
+                            + selectBox('filterOwned', 'Owned or not', [['all', 'All'], ['owned', 'Owned'], ['not-owned', 'Not owned']]),
+                        active: [state.setsSubtheme !== 'all' && 'Sub-theme', state.filterOwned !== 'all' && 'Owned'].filter(Boolean)
+                    };
                 },
                 results() {
                     let sets = legoSets.filter(s => s.theme === state.selectedTheme);
@@ -699,54 +860,48 @@
                     if (!sets.length) return emptyBox('🔍', 'No Sets Found', 'Try adjusting your search or filters',
                         `<button onclick="state.setsSearchQuery=''; state.filterOwned='all'; state.setsSubtheme='all'; render()" class="mt-4 px-4 py-2 bg-red-500/20 hover:bg-red-500/30 text-red-400 rounded-lg">Clear Filters</button>`);
                     const shown = sets.slice(0, state.limit);
-                    return `<div class="text-sm text-slate-400 mb-4">Showing ${shown.length.toLocaleString()} of ${sets.length.toLocaleString()} sets</div>`
+                    return `<div class="text-sm text-slate-400 mb-4">Showing ${shown.length.toLocaleString()} of ${sets.length.toLocaleString()} sets${searchNote()}</div>`
                         + grid(shown.map(s => setCard(s)).join('')) + moreButton(shown.length, sets.length);
                 }
             },
 
             search: {
-                inputs: { searchInput: 'searchQuery' },
-                page() {
-                    return page(
-                        `<h1 class="text-5xl font-black mb-2">Search LEGO Sets</h1>
-                         <p class="text-slate-400 text-lg">Search every set by name, number or theme</p>`,
-                        bigSearch('searchInput', 'Search by name, set number, or theme...')
-                        + `<p class="mt-3 text-sm text-slate-400">Try: "Millennium Falcon", "75192", "Hogwarts"</p>`,
-                        this.results());
-                },
+                header: () => ({
+                    back: state.searchFrom ? ['closeSearch()', 'Back'] : null,
+                    title: 'Search LEGO Sets', sub: 'Type a name, set number or theme in the sidebar\'s search box, like "Millennium Falcon" or "75192"',
+                    side: sizeControl()
+                }),
                 results() {
                     const q = state.searchQuery.trim().toLowerCase();
-                    if (q.length < 2) return loadingNote() + emptyBox('🔍', 'Search All LEGO Sets', 'Type a set name, number, or theme to find any LEGO set');
+                    if (q.length < 2) return loadingNote() + emptyBox('🔍', 'Search All LEGO Sets', 'Type a set name, number, or theme to find any LEGO set',
+                        '<button onclick="HoardPhone.openMenu(); openSideSearch()" class="mt-6 bg-red-500 hover:bg-red-600 text-white font-semibold px-6 py-3 rounded-lg">Type a search</button>');
                     const words = q.split(/\s+/);
                     let sets = legoSets.filter(s => words.every(w => s.search.includes(w)));
                     // Exact set-number matches first, then newest.
                     sets = sortSets(sets, 'newest').sort((a, b) => (b.id === q || b.id.startsWith(q + '-')) - (a.id === q || a.id.startsWith(q + '-')));
                     if (!sets.length) return loadingNote() + emptyBox('🔍', 'No Results Found', 'Try a different search term');
                     const shown = sets.slice(0, state.limit);
-                    return loadingNote() + `<h3 class="text-xl font-bold text-white mb-4">Found ${sets.length.toLocaleString()} ${sets.length === 1 ? 'set' : 'sets'}</h3>`
+                    return loadingNote() + `<h3 class="text-xl font-bold text-white mb-4">Found ${sets.length.toLocaleString()} ${sets.length === 1 ? 'set' : 'sets'}<span class="text-sm font-normal text-slate-400">${searchNote()}</span></h3>`
                         + grid(shown.map(s => setCard(s)).join('')) + moreButton(shown.length, sets.length);
                 }
             },
 
             collection: {
-                inputs: { collectionSearchInput: 'collectionSearchQuery' },
                 owned() { return Object.keys(state.collection).map(getSet); },
-                page() {
+                header() {
                     const stats = getStats();
                     const owned = this.owned();
                     const themes = [...new Map(owned.map(s => [s.themeName, themeOf(s)])).values()].sort((a, b) => a.name.localeCompare(b.name));
-                    return page(
-                        `<h1 class="text-5xl font-black mb-2">My Collection</h1>
-                         <p class="text-slate-400 text-lg">${stats.sets} sets • ${stats.pieces.toLocaleString()} pieces • ${stats.minifigs} minifigures</p>`,
-                        owned.length ? `
-                        <div class="flex flex-wrap gap-3 items-center bg-slate-800/30 rounded-xl border border-slate-700/50 p-4">
-                            ${smallSearch('collectionSearchInput', 'Search by name, number, or theme...')}
-                            ${selectBox("state.collectionFilterStatus=this.value; refreshResults()", state.collectionFilterStatus, [['all', 'Boxed and built'], ['boxed', '📦 Boxed only'], ['built', '🔧 Built only']])}
-                            ${selectBox("state.collectionFilterTheme=this.value; refreshResults()", state.collectionFilterTheme, [['all', 'All Themes'], ...themes.map(t => [t.name, `${t.icon} ${t.name}`])])}
-                            ${selectBox("state.collectionFilterPaid=this.value; refreshResults()", state.collectionFilterPaid, [['all', 'With or without a price'], ['missing', 'No price yet'], ['priced', 'Price filled in']])}
-                            ${selectBox("state.sortBy=this.value; refreshResults()", state.sortBy, [['newest', 'Newest'], ['oldest', 'Oldest'], ['number', 'Set number'], ['name', 'Name'], ['pieces', 'Most pieces']])}
-                        </div>` : '',
-                        this.results());
+                    return {
+                        title: 'My Collection',
+                        sub: `${stats.sets} sets • ${stats.pieces.toLocaleString()} pieces • ${stats.minifigs} minifigures`,
+                        filters: owned.length ? selectBox('collectionFilterStatus', 'Boxed or built', [['all', 'Boxed and built'], ['boxed', '📦 Boxed only'], ['built', '🔧 Built only']])
+                            + selectBox('collectionFilterTheme', 'Theme', [['all', 'All Themes'], ...themes.map(t => [t.name, `${t.icon} ${t.name}`])])
+                            + selectBox('collectionFilterPaid', 'Price', [['all', 'With or without a price'], ['missing', 'No price yet'], ['priced', 'Price filled in']])
+                            + selectBox('sortBy', 'Sort by', SORTS) : '',
+                        active: [state.collectionFilterStatus !== 'all' && (state.collectionFilterStatus === 'boxed' ? 'Boxed' : 'Built'),
+                            state.collectionFilterTheme !== 'all' && 'Theme', state.collectionFilterPaid !== 'all' && 'Price'].filter(Boolean)
+                    };
                 },
                 results() {
                     const owned = this.owned();
@@ -761,12 +916,11 @@
                     sets = sortSets(sets, state.sortBy);
                     if (!sets.length) return emptyBox('🔍', 'No Sets Found', 'Try adjusting your search or filters',
                         `<button onclick="state.collectionSearchQuery=''; state.collectionFilterTheme='all'; state.collectionFilterStatus='all'; state.collectionFilterPaid='all'; render()" class="mt-4 px-4 py-2 bg-red-500/20 hover:bg-red-500/30 text-red-400 rounded-lg">Clear Filters</button>`);
-                    return `<div class="text-sm text-slate-400 mb-4">Showing ${sets.length} of ${owned.length} sets</div>` + grid(sets.map(s => setCard(s)).join(''));
+                    return `<div class="text-sm text-slate-400 mb-4">Showing ${sets.length} of ${owned.length} sets${searchNote()}</div>` + grid(sets.map(s => setCard(s)).join(''));
                 }
             },
 
             minifigs: {
-                inputs: { minifigSearch: 'minifigsSearchQuery' },
                 all() {
                     const figs = new Map();
                     Object.entries(state.collection).forEach(([id, c]) => {
@@ -782,22 +936,21 @@
                     });
                     return [...figs.values()].sort((a, b) => a.name.localeCompare(b.name));
                 },
-                page() {
+                header() {
                     const all = this.all();
-                    const total = all.reduce((n, f) => n + f.count, 0);
-                    return page(
-                        `<h1 class="text-5xl font-black mb-2">👤 My Minifigures</h1>
-                         <p class="text-slate-400 text-lg">${total} minifigures (${all.length} different) from the sets you own</p>`,
-                        all.length ? `<div class="flex flex-wrap gap-3 items-center bg-slate-800/30 rounded-xl border border-slate-700/50 p-4">${smallSearch('minifigSearch', 'Search by minifigure, set name, number, or theme...')}</div>` : '',
-                        this.results(all));
+                    return {
+                        title: '👤 My Minifigures',
+                        sub: `${all.reduce((n, f) => n + f.count, 0)} minifigures (${all.length} different) from the sets you own`
+                    };
                 },
-                results(all = this.all()) {
+                results() {
+                    const all = this.all();
                     if (!all.length) return emptyBox('👤', 'No Minifigures Yet', 'Add sets with minifigures to your collection to see them here!',
                         `<button onclick="go('themes')" class="mt-6 bg-red-500 hover:bg-red-600 text-white font-semibold px-6 py-3 rounded-lg">Browse Sets</button>`);
                     const q = state.minifigsSearchQuery.trim().toLowerCase();
                     const list = q ? all.filter(f => f.name.toLowerCase().includes(q) || [...f.sets.values()].some(s => s.search.includes(q))) : all;
                     if (!list.length) return emptyBox('🔍', 'No Results Found', 'Try a different search term');
-                    return `<div class="text-sm text-slate-400 mb-4">Showing ${list.length} of ${all.length} minifigures</div>
+                    return `<div class="text-sm text-slate-400 mb-4">Showing ${list.length} of ${all.length} minifigures${searchNote()}</div>
                         <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8 min-[2100px]:grid-cols-10 gap-4">
                         ${list.slice(0, state.limit).map(f => {
                             const sets = [...f.sets.values()];
@@ -818,39 +971,34 @@
             },
 
             wishlist: {
-                inputs: {},
-                page() {
-                    const sets = Object.keys(state.wishlist).map(getSet);
-                    return page(
-                        `<h1 class="text-5xl font-black mb-2">💗 My Wish List</h1>
-                         <p class="text-slate-400 text-lg">${sets.length} sets</p>`,
-                        '', this.results());
-                },
+                header: () => ({
+                    title: '💗 My Wish List', sub: `${Object.keys(state.wishlist).length} sets`, side: sizeControl()
+                }),
                 results() {
-                    const sets = sortSets(Object.keys(state.wishlist).map(getSet), 'newest');
-                    if (!sets.length) return emptyBox('💗', 'Your Wish List is Empty', 'Click the heart on any set to add it to your wish list!',
+                    const all = Object.keys(state.wishlist).map(getSet);
+                    if (!all.length) return emptyBox('💗', 'Your Wish List is Empty', 'Click the heart on any set to add it to your wish list!',
                         `<button onclick="go('themes')" class="mt-6 bg-pink-500 hover:bg-pink-600 text-white font-semibold px-6 py-3 rounded-lg">Browse Sets</button>`);
-                    return grid(sets.map(s => setCard(s, { wish: true })).join(''));
+                    const q = state.wishlistSearchQuery.trim().toLowerCase();
+                    const sets = sortSets(all.filter(s => !q || s.search.includes(q)), 'newest');
+                    if (!sets.length) return emptyBox('🔍', 'No Sets Found', 'Try a different search term',
+                        '<button onclick="clearSideSearch()" class="mt-4 px-4 py-2 bg-red-500/20 hover:bg-red-500/30 text-red-400 rounded-lg">Clear search</button>');
+                    return (q ? `<div class="text-sm text-slate-400 mb-4">Showing ${sets.length} of ${all.length} sets${searchNote()}</div>` : '')
+                        + grid(sets.map(s => setCard(s, { wish: true })).join(''));
                 }
             }
         };
 
         function render() {
             if (state.view === 'sets' && !themeIndex.has(state.selectedTheme)) state.view = 'themes';
-            const view = views[state.view];
-            document.getElementById('app').innerHTML = view.page();
-            Object.entries(view.inputs).forEach(([inputId, key]) => {
-                const input = document.getElementById(inputId);
-                if (!input) return;
-                input.value = state[key];
-                let timer;
-                input.addEventListener('input', e => {
-                    state[key] = e.target.value;
-                    state.limit = PAGE_SIZE;
-                    clearTimeout(timer);
-                    timer = setTimeout(refreshResults, 150);
-                });
-            });
+            // The search box is redrawn too: put the cursor back where it was.
+            const old = document.activeElement?.id === 'side-search' ? document.activeElement : null;
+            const at = old && [old.selectionStart, old.selectionEnd];
+            document.getElementById('app').innerHTML = pageHtml(views[state.view]);
+            const box = at && document.getElementById('side-search');
+            if (box) { box.focus({ preventScroll: true }); box.setSelectionRange(...at); }
+        }
+        function refreshHeader() {
+            document.getElementById('lego-header').innerHTML = headerHtml(views[state.view].header());
         }
         // Redraw only the results, so a search box keeps its focus while typing.
         function refreshResults() {
@@ -864,6 +1012,7 @@
         useBuiltinCatalog();
         render();
         refreshMeta();
+        window.addEventListener('hoard:phone', render); // the phone was turned, or the window resized past phone size
 
         function applyCatalog(catalog) {
             useRebrickableCatalog(catalog);
@@ -875,9 +1024,7 @@
                 const match = legoThemes.find(t => t.name === name);
                 if (match) state.selectedTheme = match.id;
             }
-            const active = document.activeElement && document.activeElement.id;
             render();
-            if (active && document.getElementById(active)) document.getElementById(active).focus();
             refreshMeta();
         }
 
