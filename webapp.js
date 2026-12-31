@@ -86,11 +86,6 @@
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch((e) => console.warn('No offline copy:', e));
 
-    // Coming back to Hoard from another app: sync soon instead of at the next 5 minute check.
-    document.addEventListener('visibilitychange', () => {
-        if (!document.hidden && window.HoardCloud) window.HoardCloud.scheduleSync(1500);
-    });
-
     // Opened in Safari instead of from the Home Screen: say how to add it. Safari and the Home Screen app keep
     // separate data, so this comes before signing in.
     document.addEventListener('DOMContentLoaded', () => {

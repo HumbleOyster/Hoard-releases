@@ -253,7 +253,20 @@
     }
 
     if (root.addEventListener && root.document) {
-        root.addEventListener('hoard:synced', e => { if (!e.detail?.error) sync(e.detail.userId); });
+        // The timer syncs every minute, but the online list is only asked for again when something changed, when files
+        // are still on their way (for 10 tries), or every 5 minutes.
+        let lastPass = 0, waited = 0;
+        root.addEventListener('hoard:synced', e => {
+            const d = e.detail || {};
+            if (d.error) return;
+            const news = !d.auto || (d.uploaded || []).includes(opts.key) || (d.downloaded || []).includes(opts.key);
+            if (news) waited = 0;
+            const s = getStatus(d.userId);
+            const missing = s.state !== 'ok' || s.elsewhere > 0;
+            if (!news && Date.now() - lastPass < 5 * 60 * 1000 - 5000 && !(missing && waited++ < 10)) return;
+            lastPass = Date.now();
+            sync(d.userId);
+        });
         let soon = null;
         root.addEventListener('hoard:saved', e => {
             const { key, userId } = e.detail || {};

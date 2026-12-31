@@ -88,10 +88,45 @@
 const view = CollectorStore.getViewContext('vehicles');
 CollectorStore.markReadOnly(view);
 const RO = view.readOnly;
-let data = CollectorStore.loadCollection('vehicles', view.ownerId);
-if (!Array.isArray(data.vehicles)) data.vehicles = [];
-if (!Array.isArray(data.closedShelves)) data.closedShelves = [];
-data.vehicles.forEach(fixVehicle);
+let data;
+function loadData() {
+  data = CollectorStore.loadCollection('vehicles', view.ownerId);
+  if (!Array.isArray(data.vehicles)) data.vehicles = [];
+  if (!Array.isArray(data.closedShelves)) data.closedShelves = [];
+  data.vehicles.forEach(fixVehicle);
+}
+loadData();
+
+// ---- Changes made on another device come in while this page is open (hoard-cloud.js, 1.9.74) ----
+// Not while something is half typed: an open record, the Add form, a new line under Parts & Specs, or a box being edited.
+const isSearch = el => el.matches('input[oninput]');   // search boxes: what's typed is kept in `state`, so a redraw is fine
+function halfTyped() {
+  if (state.rec) return true;
+  if ([...document.querySelectorAll('#page form input:not([type=radio])')].some(i => i.value.trim())) return true;
+  const el = document.activeElement;
+  return !!el && el.matches('#page input, #page textarea') && !isSearch(el) && (document.hasFocus() || el.value !== el.defaultValue);
+}
+if (!RO) {
+  window.HOARD_SYNC_DOWNLOADS = { keys: ['vehicles'], ready: () => !halfTyped() };
+  window.addEventListener('hoard:synced', e => {
+    if (!(e.detail?.downloaded || []).includes('vehicles')) return;
+    const wasEmpty = !data.vehicles.length;
+    const el = document.activeElement;
+    const search = el && el.matches('#page input') && isSearch(el) ? { placeholder: el.placeholder, at: el.selectionStart } : null;
+    loadData();
+    if (wasEmpty && state.view === 'add' && data.vehicles.length) setView('list'); else render();
+    renderStats();
+    const box = search && [...document.querySelectorAll('#page input[oninput]')].find(i => i.placeholder === search.placeholder);
+    if (box) { box.focus(); box.setSelectionRange(search.at, search.at); }
+    toast('Updated with changes from your other device.');
+  });
+  // Done typing: bring in what was waiting.
+  document.addEventListener('focusout', () => setTimeout(syncIfWaiting, 300));
+}
+function syncIfWaiting() {
+  const link = RO ? null : HoardCloud.getLink(CollectorStore.getCurrentUserId());
+  if ((link?.syncStatus?.waiting || []).includes('vehicles') && !halfTyped()) HoardCloud.scheduleSync(1000);
+}
 
 function fixVehicle(v) {
   ['photos', 'extraSpecs', 'maintenance', 'mods'].forEach(k => { if (!Array.isArray(v[k])) v[k] = []; });
@@ -640,10 +675,10 @@ function quickSpecs(v) {
 async function addPhotos(vid, input) {
   const files = [...(input.files || [])];
   input.value = '';
-  const v = vehicle(vid);
-  if (!v || !files.length) return;
+  if (!files.length) return;
   const recs = await storeFiles(files, 'vp');
-  if (!recs.length) return;
+  const v = vehicle(vid);   // looked up after the wait: a sync may have replaced `data` meanwhile
+  if (!v || !recs.length) { Files.del(recs.map(r => r.id)); return; }
   v.photos.push(...recs);
   save(); render();
 }
@@ -927,6 +962,7 @@ function closeRecModal() {
   state.rec = null;
   document.getElementById('recModal').classList.add('hidden');
   document.body.style.overflow = '';
+  syncIfWaiting();
 }
 function cancelRecord() {
   if (state.rec?.addedFiles.length) Files.del(state.rec.addedFiles);   // receipts added and then cancelled
@@ -1125,7 +1161,7 @@ const GUIDE = {
   other: { title: 'Pictures and receipts on all your devices', html: `
     <p>When you're signed in to your online account (home page, <b>Account</b>), pictures and receipts sync like the rest of Hoard: add one on your phone and it shows on your PC, and the other way around.</p>
     <ul>
-      <li>They go up right after you save, while Hoard is open. A new record comes down when the other device's <b>home page</b> opens, and its pictures follow a moment later.</li>
+      <li>They go up right after you save, while Hoard is open. The other device looks for changes when you open it or come back to it, and every minute while its home page or Vehicles is on screen; pictures follow a moment later. While you're filling something in, it waits until you're done.</li>
       <li>The line under My Vehicles in the sidebar says if everything is synced. A picture that says <b>Not here yet</b> hasn't been uploaded: open Hoard on the device where you added it.</li>
       <li>They're made smaller first (PDFs up to 25 MB are kept as they are), and each device keeps its own copy, so they open without internet too.</li>
       <li>Only you can see them. A friend you share Vehicles with sees the records, but not the pictures and receipts.</li>

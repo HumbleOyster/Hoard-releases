@@ -1,7 +1,7 @@
 // Lets the web app open without internet. Hoard's own files come from the web when it answers (so a new version
 // shows the next time a page opens) and from the saved copy when it doesn't. Other sites' data and pictures are
 // left alone; the pages keep their own caches of those. build-web.js fills in BUILD and FILES.
-const CACHE = 'hoard-' + "d2e2bac38e5b";
+const CACHE = 'hoard-' + "51df02f71c8d";
 const FILES = ["apple-touch-icon.png","barcode-reader.js","blokees-collection (1).html","blokees-data.js","blurry-isbn.js","book-scan.js","book-worm-collection.html","book-worm-io.js","boom-sticks-collection.html","card-collector-app (1).html","card-images.js","card-photos.js","collector-store.js","comic-issue.js","dcc-data.js","dcc.js","hoard-cloud.js","icon-512.png","index (1).html","index.html","lego-collection (1).html","lorcana-decks-data.js","lorcast.js","manifest.webmanifest","milwaukee-collection.html","milwaukee.js","patch-notes.js","phone.js","rebrickable.js","scryfall.js","starrealms.js","starwars-decks-data.js","storage-collection.html","support.html","swudb.js","tailwind.css","tcgcsv.js","user-guide.js","vehicle-files.js","vehicles-collection.html","webapp.js","xmen-data.js","xmen-uxn.js","xmen.js"];
 
 self.addEventListener('install', (e) => {

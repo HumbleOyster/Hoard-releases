@@ -24,7 +24,8 @@
 // { [key]: { at: online updated_at, hash: fingerprint of the data both sides had } } remembers the last
 // point where this PC and the online copy agreed, so each side's changes can be told apart:
 //   only this PC changed -> upload (an update that only goes through if the online row is still `at`);
-//   only online changed  -> download (home page only, so no open page holds an old copy in memory);
+//   only online changed  -> download, on pages that can show it (see HOARD_SYNC_DOWNLOADS below), so no open
+//                           page holds an old copy in memory and saves it back;
 //   both changed         -> nothing is overwritten: the collection is listed as a conflict on the Account
 //                           page, where Bob picks which copy to keep.
 // A backup file of both copies is written before a download replaces anything on this PC, and once a
@@ -631,7 +632,9 @@
         return { data: row.data, updatedAt: row.updated_at };
     }
 
-    // One sync pass for a local user. opts.downloads: also bring down collections changed online.
+    // One sync pass for a local user. opts.downloads: also bring down collections changed online (true = all,
+    // or a list of keys). opts.ready(): asked right before the page's data would change; false = not now, the
+    // download waits for a later pass. opts.auto: a pass the timer started (told to 'hoard:synced' listeners).
     // Returns the new syncStatus.
     async function syncNow(localUserId, opts = {}) {
         const user = store().loadApp().users[localUserId];
@@ -680,16 +683,19 @@
             });
             saveLink(localUserId, { sync: base });
 
-            const canDownload = opts.downloads ? downloads : [];
-            const waiting = opts.downloads ? [] : downloads;
+            const ready = () => !opts.ready || opts.ready();
+            const allowed = opts.downloads === true ? downloads : downloads.filter(k => (opts.downloads || []).includes(k));
+            const canDownload = ready() ? allowed : [];
             if (uploads.length || canDownload.length) {
                 const today = new Date().toISOString().slice(0, 10);
-                const needBackup = canDownload.length || getLink(localUserId).lastAutoBackup !== today;
-                if (needBackup) {
-                    const online = await fetchRows(localUserId, Object.keys(onlineAt), opts);
+                // The first backup of the day holds everything; after that, just what is about to be replaced.
+                const daily = getLink(localUserId).lastAutoBackup !== today;
+                if (canDownload.length || daily) {
+                    const online = await fetchRows(localUserId, daily ? Object.keys(onlineAt) : canDownload, opts);
+                    const here = localCollections(localUserId);
                     await saveBackup(canDownload.length ? 'before-auto-download' : 'auto-sync', {
                         user: { displayName: user.displayName, email: user.email },
-                        thisPc: localCollections(localUserId),
+                        thisPc: daily ? here : Object.fromEntries(canDownload.map(k => [k, here[k]])),
                         online: Object.fromEntries(Object.entries(online).map(([k, v]) => [k, v.data]))
                     });
                     saveLink(localUserId, { lastAutoBackup: today });
@@ -715,7 +721,8 @@
                 const app = store().loadApp();
                 const u = app.users[localUserId];
                 if (!u.collections || typeof u.collections !== 'object') u.collections = {};
-                canDownload.forEach(key => {
+                // From here to the 'hoard:synced' event nothing waits, so the page shows the new data before anyone can type.
+                if (ready()) canDownload.forEach(key => {
                     const row = rows[key];
                     if (!row) return;
                     // Changed on this PC while we were downloading: leave it for the next pass.
@@ -730,14 +737,15 @@
                 }
             }
 
+            const waiting = downloads.filter(k => !downloaded.includes(k));
             const state = conflicts.length ? 'conflict' : 'ok';
             const status = setStatus(localUserId, { state, message: '', conflicts, waiting, lastSync: new Date().toISOString(), uploaded, downloaded });
-            if (root.dispatchEvent && typeof CustomEvent !== 'undefined') root.dispatchEvent(new CustomEvent('hoard:synced', { detail: { userId: localUserId, uploaded, downloaded, conflicts } }));
+            if (root.dispatchEvent && typeof CustomEvent !== 'undefined') root.dispatchEvent(new CustomEvent('hoard:synced', { detail: { userId: localUserId, auto: !!opts.auto, uploaded, downloaded, conflicts } }));
             return status;
         } catch (err) {
             const state = err.code === 'offline' ? 'offline' : err.code === 'expired' ? 'expired' : 'error';
             const status = setStatus(localUserId, { state, message: err.message || String(err) });
-            if (root.dispatchEvent && typeof CustomEvent !== 'undefined') root.dispatchEvent(new CustomEvent('hoard:synced', { detail: { userId: localUserId, error: err } }));
+            if (root.dispatchEvent && typeof CustomEvent !== 'undefined') root.dispatchEvent(new CustomEvent('hoard:synced', { detail: { userId: localUserId, auto: !!opts.auto, error: err } }));
             return status;
         }
     }
@@ -777,10 +785,24 @@
         setStatus(localUserId, { conflicts, state: conflicts.length ? 'conflict' : 'ok' });
     }
 
-    // Runs sync on its own: a few seconds after the page opens, a few seconds after each save, every few
-    // minutes, and when the internet comes back. Started below on every page that loads this file;
-    // the home page sets window.HOARD_SYNC_DOWNLOADS = true first so it also brings down online changes.
-    const auto = { timer: null, running: false, again: false, started: false };
+    // Runs sync on its own: a few seconds after the page opens and after each save, when you come back to Hoard
+    // from something else, when the internet comes back, and regularly in between. Started below on every page
+    // that loads this file. A page that can show changes made on another device sets window.HOARD_SYNC_DOWNLOADS:
+    // true (home page: everything) or { keys, ready } (its own collection, when ready() says nothing is half typed;
+    // it must redraw on 'hoard:synced'). While such a page is on screen it checks every minute (Bob's call, 1.9.74).
+    const MINUTE = 60 * 1000;
+    const auto = { timer: null, running: false, again: false, started: false, lastRun: 0 };
+
+    function nextDelay(status) {
+        if (status && ['offline', 'error'].includes(status.state)) return MINUTE;
+        // A conflict is compared in full on every pass, and waits for the user anyway.
+        if (status && status.state === 'conflict') return 5 * MINUTE;
+        return root.HOARD_SYNC_DOWNLOADS && !root.document.hidden ? MINUTE : 5 * MINUTE;
+    }
+
+    function cameBack() {
+        if (!root.document.hidden && Date.now() - auto.lastRun > 15 * 1000) scheduleSync(500);
+    }
 
     function currentUserId() {
         try { return store()?.getCurrentUserId(); } catch { return null; }
@@ -797,15 +819,16 @@
         const id = currentUserId();
         if (!id || id === 'guest' || !getLink(id)?.refreshToken || !autoSyncOn(id)) { scheduleSync(5 * 60 * 1000); return; }
         auto.running = true;
+        auto.lastRun = Date.now();
+        const page = root.HOARD_SYNC_DOWNLOADS;
         let status = null;
         try {
-            status = await syncNow(id, { downloads: !!root.HOARD_SYNC_DOWNLOADS });
+            status = await syncNow(id, { auto: true, downloads: page && page.keys ? page.keys : !!page, ready: page && page.ready });
         } finally {
             auto.running = false;
         }
         if (auto.again) { auto.again = false; scheduleSync(1000); return; }
-        const retry = status && ['offline', 'error'].includes(status.state);
-        scheduleSync(retry ? 60 * 1000 : 5 * 60 * 1000);
+        scheduleSync(nextDelay(status));
     }
 
     // Bob's call (1.9.26): automatic sync can be switched off on the Account page; it is on unless
@@ -824,6 +847,8 @@
         auto.started = true;
         root.addEventListener('hoard:saved', () => scheduleSync(4000));
         root.addEventListener('online', () => scheduleSync(2000));
+        root.addEventListener('focus', cameBack);
+        root.document.addEventListener('visibilitychange', cameBack);
         scheduleSync(2500);
     }
 

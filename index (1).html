@@ -478,7 +478,7 @@
                             <li><b>Profile on this PC</b>: change your display name and email, pick which collections show on your account, and choose which other profiles on this PC can see which of your collections (read-only). Click <b>Save profile</b>.</li>
                             <li><b>Online account</b> (next to it, or below on a narrow window) ties your profile to an account on the internet, so the same collections can be on another PC and shared with friends on their own PCs.</li>
                             <li>Not signed in online yet: <b>Create online account</b> (email and password, at least 6 characters) or <b>Sign in</b> if you already made one. Your collections on this computer stay exactly as they are.</li>
-                            <li><b>Automatic sync</b>: once signed in, you don't need to upload anything. A few seconds after you change a collection (on any page), Hoard uploads it and checks it arrived. When this home page opens, it also brings down changes you made on another PC. With no internet, changes wait and go up when it's back (Hoard tries every minute).</li>
+                            <li><b>Automatic sync</b>: once signed in, you don't need to upload anything. A few seconds after you change a collection (on any page), Hoard uploads it and checks it arrived. It also brings down changes you made on another PC or your phone: when this home page opens, when you come back to Hoard, and every minute while the home page is on screen. The Vehicles page does the same for your vehicles. With no internet, changes wait and go up when it's back (Hoard tries every minute).</li>
                             <li>To stop it, untick <b>Automatic sync</b> (it's on unless you turn it off). While it's off nothing goes up or comes down by itself, the label by your name says "Auto sync off", and <b>Sync now</b> syncs when you click it.</li>
                             <li>The table lists each collection <b>on this PC</b> next to the <b>online copy</b>. <b>Sync now</b> syncs straight away. The line under Vehicles says how its pictures and receipts are doing, and the line under Book Worm does the same for photos of comic issues.</li>
                             <li>If a collection was changed on this PC <b>and</b> online (on another PC) since they last matched, Hoard doesn't overwrite either: the dot turns red and that row shows <b>Keep this PC's</b> and <b>Keep online</b>. Pick one.</li>
@@ -490,7 +490,7 @@
                         <ul>
                             <li>Open Hoard's web address in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Open Hoard from its new icon and sign in with your online account: your collections come down to the phone.</li>
                             <li>It's the same Hoard, laid out for a small screen: the bar at the bottom has <b>Home</b>, <b>Menu</b> (what the sidebar shows on a PC), <b>Search</b> (in a card game) and <b>Guide</b>.</li>
-                            <li>What you add on the phone goes to your online account by itself, and shows on your PC when its home page opens. Changes made on the PC show on the phone the same way.</li>
+                            <li>What you add on the phone goes to your online account by itself, and shows on your PC within a minute or so while its home page is on screen (Vehicles does the same for your vehicles). Changes made on the PC show on the phone the same way.</li>
                             <li>It opens without internet too; looking up new cards, sets and books needs a connection.</li>
                             <li>Pictures and receipts in Vehicles sync too: take a picture of a receipt with your phone and it shows on your PC. So do your photos of comic issues in Book Worm.</li>
                         </ul>` },
@@ -1231,7 +1231,11 @@
                 renderOverview();
             }
             updateCloudDot();
-            if (homeView === 'account' && !cloudState.busy && !cloudState.confirm) refreshCloud(true);
+            // The table reads every collection from online, so the every-minute checks only redo it when something changed.
+            const d = event.detail;
+            const news = !d.auto || !cloudState.online || d.error || (d.uploaded || []).length || (d.downloaded || []).length || (d.conflicts || []).length;
+            const typing = document.getElementById('cloudContent').contains(document.activeElement) && document.activeElement.matches('input[type=email], input[type=password], input:not([type])');
+            if (homeView === 'account' && news && !typing && !cloudState.busy && !cloudState.confirm) refreshCloud(true);
         });
 
         function cloudSyncNow() {
@@ -1326,7 +1330,7 @@
                 <label class="flex items-start gap-2 cursor-pointer">
                     <input type="checkbox" ${autoOn ? 'checked' : ''} ${disabled} onchange="cloudSetAutoSync(this.checked)" class="mt-1 accent-cyan-500">
                     <span><span class="inline-block w-2 h-2 rounded-full ${summary.cls} mr-2 align-middle"></span><b>Automatic sync</b> ${autoOn
-                        ? 'is on. Hoard uploads your changes a few seconds after you make them and brings down changes made on another PC when this home page opens.'
+                        ? 'is on. Hoard uploads your changes a few seconds after you make them and brings down changes made on another PC or phone while this home page is open.'
                         : 'is off. Nothing goes up or comes down by itself; click <b>Sync now</b> when you want to sync.'}</span>
                 </label>
                 ${conflicts.length ? '' : `<p class="text-xs text-slate-400 mt-1">${escapeHtml(summary.title)}</p>`}
