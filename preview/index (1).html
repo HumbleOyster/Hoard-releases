@@ -76,7 +76,7 @@
             <!-- Header -->
             <header class="pt-10 lg:pt-14 2xl:pt-20 pb-8 lg:pb-12 2xl:pb-16 px-6 lg:px-10">
                 <div class="max-w-[2400px] mx-auto text-center">
-                    <div class="inline-block mb-6 px-6 py-3 bg-gradient-to-r from-purple-600/20 via-pink-600/20 to-cyan-600/20 rounded-full border border-purple-500/30 backdrop-blur-sm">
+                    <div data-phone-hide class="inline-block mb-6 px-6 py-3 bg-gradient-to-r from-purple-600/20 via-pink-600/20 to-cyan-600/20 rounded-full border border-purple-500/30 backdrop-blur-sm">
                         <span class="text-sm font-semibold tracking-widest text-purple-300">COLLECTION KEEPER</span>
                     </div>
                     <h1 class="text-6xl lg:text-7xl 2xl:text-8xl font-black mb-6 2xl:mb-8 tracking-tight">
@@ -84,7 +84,7 @@
                             Hoard
                         </span>
                     </h1>
-                    <p class="text-lg lg:text-xl 2xl:text-2xl text-slate-400 font-light max-w-3xl mx-auto leading-relaxed">
+                    <p data-phone-hide class="text-lg lg:text-xl 2xl:text-2xl text-slate-400 font-light max-w-3xl mx-auto leading-relaxed">
                         Your ultimate collection hub. Organize, track, and manage your trading cards, LEGO sets, books, and Blokees all in one place.
                     </p>
                 </div>
@@ -94,24 +94,22 @@
             <main class="px-6 lg:px-10 pb-16">
                 <div class="max-w-[2400px] mx-auto">
 
-                    <!-- All Collections: totals and search across every collection -->
-                    <section id="overview" class="hidden mb-10 rounded-3xl bg-slate-900/60 border border-slate-700/50 backdrop-blur-sm p-6 md:p-8">
-                        <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
-                            <div>
-                                <h2 class="text-3xl font-black">All Collections</h2>
-                                <p id="overviewSummary" class="text-slate-400 mt-1"></p>
-                            </div>
-                            <input id="overviewSearch" type="search" oninput="renderOverviewResults()" placeholder="Search everything you own..." class="w-full md:w-96 px-4 py-3 rounded-xl bg-slate-800 border border-slate-600 focus:outline-none focus:border-purple-500">
-                        </div>
-                        <div class="flex flex-wrap items-center gap-2 mb-4">
-                            <span class="text-sm text-slate-400 mr-1">Show:</span>
-                            <div id="collectionToggles" class="flex flex-wrap gap-2"></div>
-                        </div>
-                        <div id="overviewTotals" class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr))"></div>
-                        <div id="overviewResults" class="mt-6"></div>
+                    <!-- What the sidebar's search finds; it takes the place of the rest of the page while there is something in the box -->
+                    <section id="searchResults" class="hidden pt-6 lg:pt-10"></section>
+
+                    <!-- All Collections: totals of every collection, folded to one line until opened -->
+                    <section id="overview" class="hidden mb-8 rounded-2xl bg-slate-900/60 border border-slate-700/50 backdrop-blur-sm px-5 py-4">
+                        <button type="button" id="overviewToggle" onclick="toggleTotals()" aria-controls="overviewTotals" class="w-full flex items-center justify-between gap-4 text-left">
+                            <span class="min-w-0">
+                                <span class="block text-xl font-black">All Collections</span>
+                                <span id="overviewSummary" class="block text-sm text-slate-400"></span>
+                            </span>
+                            <span id="overviewSign" class="shrink-0 text-sm text-slate-400"></span>
+                        </button>
+                        <div id="overviewTotals" class="mt-4 grid gap-2" style="grid-template-columns: repeat(auto-fill, minmax(150px, 1fr))"></div>
                     </section>
 
-                    <div id="collectionTiles" class="grid gap-6 2xl:gap-8" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr))">
+                    <div id="collectionTiles" data-big-tiles class="grid gap-6 2xl:gap-8" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr))">
                         
                         <!-- Card Vault -->
                         <a href="card-collector-app (1).html" data-collection-key="card-vault" class="group fade-in-up" style="animation-delay: 0s">
@@ -321,7 +319,7 @@
             <footer class="px-6 lg:px-10 pb-16">
                 <div class="max-w-[2400px] mx-auto">
                     <!-- Stats Bar -->
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+                    <div data-phone-hide class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
                         <div class="bg-slate-800/30 rounded-2xl border border-slate-700/50 backdrop-blur-sm p-6 text-center fade-in-up" style="animation-delay: 0.4s">
                             <div class="text-4xl font-black mb-2 bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent">6</div>
                             <div class="text-sm text-slate-400 font-medium">Collections</div>
@@ -457,9 +455,9 @@
                 sections: [
                     { title: 'All Collections', html: `
                         <ul>
-                            <li>The panel at the top shows totals for each collection you have turned on.</li>
-                            <li><b>Search everything you own...</b> searches all your collections at once (cards, sets, figures, books, items...).</li>
-                            <li><b>Show</b>: click a collection's switch to turn it off or on. A collection that's off drops out of the tiles, the totals and the search, but nothing in it is deleted.</li>
+                            <li>The line at the top shows how many items you have and what they're worth. Click it to open the totals for each collection (click one to go there), and again to fold them away. Hoard remembers your choice.</li>
+                            <li><b>Search everything...</b>, at the top of the sidebar, searches all your collections at once (cards, sets, figures, books, items...). The results take the place of the tiles while you type; ✕, Esc or <b>Collections</b> brings the tiles back. With the sidebar shrunk, use the magnifying glass. On a phone, tap <b>Search</b> at the bottom, type, then press Enter or tap the number of matches.</li>
+                            <li>To turn a collection off or on, open <b>Account</b>, tick or untick it and click <b>Save profile</b>. A collection that's off drops out of the tiles, the totals and the search, but nothing in it is deleted.</li>
                         </ul>` },
                     { title: 'Sidebar', html: `
                         <ul>
@@ -471,7 +469,7 @@
                             <li><b>Logout</b> signs you out.</li>
                             <li>The <b>«</b> button shrinks the sidebar to a thin strip of icons (<b>»</b> opens it again), like the game pages. Hoard remembers your choice.</li>
                             <li>The sidebar stays on screen while you scroll down the page, open or shrunk. If the window is too short to show all of it, scroll inside the sidebar to reach the last buttons.</li>
-                            <li>The page fits any window size: the collection tiles fill as many columns as there is room for.</li>
+                            <li>The page fits any window size: the collection tiles fill as many columns as there is room for. On a phone they are small, two side by side.</li>
                         </ul>` },
                     { title: 'Account page', html: `
                         <ul>
@@ -732,6 +730,13 @@
             renderSidebar();
         }
 
+        // Collections in the sidebar: the tiles, also when a search is on.
+        function goCollections() {
+            homeSearch = '';
+            showHomeView('home');
+            renderOverviewResults();
+        }
+
         function renderSidebar() {
             const side = document.getElementById('homeSidebar');
             side.classList.toggle('hidden', !activeUser);
@@ -742,6 +747,7 @@
             const online = !!link?.refreshToken;
             const collapsed = sidebarCollapsed();
             const scrolled = side.querySelector('[data-sidebar-scroll]')?.scrollTop || 0;
+            const typing = document.activeElement?.id === 'side-search' ? document.activeElement.selectionStart : null;
             // Stays on screen while the page scrolls; if the window is too short for it, its buttons scroll and « / » stays on top.
             side.className = `${collapsed ? 'w-14 py-3' : 'w-64 py-5'} sticky top-0 self-start h-screen flex flex-col shrink-0 border-r border-slate-700/50 bg-slate-900/60 backdrop-blur-sm`;
             const initial = escapeHtml((activeUser.displayName || '?').trim().charAt(0).toUpperCase() || '?');
@@ -752,7 +758,8 @@
                 side.innerHTML = `<div class="shrink-0 flex justify-center pb-3">${iconBtn('toggleSidebar()', '»', 'Open the sidebar')}</div>
                 <div data-sidebar-scroll class="flex-1 min-h-0 overflow-y-auto flex flex-col items-center gap-3 pb-2 [&>*]:shrink-0" style="scrollbar-width: none">
                     <button onclick="openAccount()" title="Account: ${escapeHtml(activeUser.displayName)}" class="relative w-9 h-9 rounded-full bg-gradient-to-br from-purple-600 to-cyan-600 font-bold">${initial}<span class="absolute -bottom-0.5 -right-0.5">${dot}</span></button>
-                    ${iconBtn("showHomeView('home')", '🏠', 'Collections')}
+                    ${iconBtn('openSideSearch()', '🔎', 'Search everything')}
+                    ${iconBtn('goCollections()', '🏠', 'Collections')}
                     ${iconBtn('openSharedWithMe()', '🤝', 'Shared with me')}
                     ${isOwner ? iconBtn('openAdmin()', '🛠', 'Admin') : ''}
                     ${iconBtn('openGuide()', '<b>?</b>', 'User guide')}
@@ -770,8 +777,9 @@
                             <span class="flex items-center gap-1.5 text-xs text-slate-400 mt-0.5">${dot}<span data-cloud-label>${online ? 'Online account linked' : 'Not signed in online'}</span></span>
                         </span>
                     </button>
+                    ${homeSearchHtml()}
                     <nav class="space-y-2">
-                        ${navBtn("showHomeView('home')", '🏠', 'Collections', homeView === 'home')}
+                        ${navBtn('goCollections()', '🏠', 'Collections', homeView === 'home')}
                         ${navBtn('openAccount()', '👤', 'Account', homeView === 'account')}
                         ${navBtn('openSharedWithMe()', '🤝', 'Shared with me', false)}
                         ${isOwner ? navBtn('openAdmin()', '🛠', 'Admin', false) : ''}
@@ -781,6 +789,11 @@
                 </div>`;
             }
             side.querySelector('[data-sidebar-scroll]').scrollTop = scrolled;
+            if (typing !== null && !collapsed) {
+                const input = document.getElementById('side-search');
+                input.focus({ preventScroll: true });
+                input.setSelectionRange(typing, typing);
+            }
             updateCloudDot();
         }
 
@@ -789,6 +802,7 @@
             appData.currentUserId = null;
             saveAppData(appData);
             activeUser = null;
+            homeSearch = '';
             showAuthCard('signin');
             initializeSession();
         }
@@ -829,7 +843,7 @@
             if (!activeUser) return;
 
             const enabled = CollectorStore.getEnabledCollections(activeUser.id);
-            renderCollectionToggles(enabled);
+            showTotals();
             overviewItems = CollectorStore.getAllItems(activeUser.id, enabled);
             const totals = CollectorStore.summarize(overviewItems);
 
@@ -838,65 +852,112 @@
                 (totals.value ? ` · about ${formatMoney(totals.value)} in tracked value` : '');
 
             if (!enabled.length) {
-                document.getElementById('overviewSummary').textContent = 'All collections are turned off. Turn one on above to get started.';
+                document.getElementById('overviewSummary').textContent = 'All collections are turned off. Turn one on under Account to get started.';
             }
 
             document.getElementById('overviewTotals').innerHTML = enabled.map(key => {
                 const c = totals.byCollection[key];
                 return `
-                    <a href="${encodeURI(c.href)}" class="rounded-2xl bg-slate-800/70 border border-slate-700 hover:border-purple-500/60 p-4 transition-colors">
-                        <div class="text-sm text-slate-400">${c.icon} ${escapeHtml(c.label)}</div>
-                        <div class="text-2xl font-black mt-1">${c.qty.toLocaleString()}</div>
-                        <div class="text-xs text-slate-500 mt-1">${c.entries.toLocaleString()} ${c.entries === 1 ? 'entry' : 'entries'}${c.value ? ` · ${formatMoney(c.value)}` : ''}</div>
+                    <a href="${encodeURI(c.href)}" class="rounded-xl bg-slate-800/70 border border-slate-700 hover:border-purple-500/60 px-3 py-2 transition-colors">
+                        <div class="flex items-baseline justify-between gap-2"><span class="min-w-0 truncate text-sm text-slate-400">${c.icon} ${escapeHtml(c.label)}</span><span class="font-bold">${c.qty.toLocaleString()}</span></div>
+                        <div class="text-xs text-slate-500">${c.entries.toLocaleString()} ${c.entries === 1 ? 'entry' : 'entries'}${c.value ? ` · ${formatMoney(c.value)}` : ''}</div>
                     </a>`;
             }).join('');
 
             renderOverviewResults();
         }
 
-        function renderCollectionToggles(enabled) {
-            document.getElementById('collectionToggles').innerHTML = Object.entries(CollectorStore.COLLECTIONS).map(([key, c]) => {
-                const on = enabled.includes(key);
-                return `<button type="button" role="switch" aria-checked="${on}" onclick="toggleCollection('${key}', ${!on})"
-                    title="${on ? 'Turn off' : 'Turn on'} ${escapeHtml(c.label)}"
-                    class="px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${on
-                        ? 'bg-purple-600/30 border-purple-500/60 text-white'
-                        : 'bg-slate-800/60 border-slate-700 text-slate-500 line-through'}">${c.icon} ${escapeHtml(c.label)}</button>`;
-            }).join('');
+        // The totals are folded away unless opened (Bob's call, 1.9.77); saved on the user as homeTotalsOpen.
+        function totalsOpen() { return !!(activeUser && loadAppData().users[activeUser.id]?.homeTotalsOpen); }
+        function toggleTotals() {
+            const appData = loadAppData();
+            const user = activeUser && appData.users[activeUser.id];
+            if (!user) return;
+            user.homeTotalsOpen = !user.homeTotalsOpen;
+            saveAppData(appData);
+            showTotals();
+        }
+        function showTotals() {
+            const open = totalsOpen();
+            document.getElementById('overviewTotals').classList.toggle('hidden', !open);
+            document.getElementById('overviewSign').textContent = open ? '▾ Hide' : '▸ Show';
+            document.getElementById('overviewToggle').setAttribute('aria-expanded', String(open));
         }
 
-        // Hiding a collection keeps its saved data; turning it back on brings everything back.
-        function toggleCollection(key, enabled) {
-            if (!activeUser) return;
-            CollectorStore.setCollectionEnabled(key, enabled, activeUser.id);
-            initializeSession();
+        // ---- Search everything (Bob's call, 1.9.77: in the sidebar) ----
+        let homeSearch = '';
+
+        function homeSearchHtml() {
+            return `
+                    <div class="mb-6">
+                        <div class="relative">
+                            <input type="text" id="side-search" value="${escapeHtml(homeSearch)}" placeholder="Search everything..." aria-label="Search everything you own" autocomplete="off"
+                                oninput="typeHomeSearch(this.value)" onkeydown="if (event.key === 'Escape') { event.stopPropagation(); clearHomeSearch(); }"
+                                class="peer w-full pl-9 pr-8 py-2.5 rounded-lg text-sm bg-slate-800/70 border border-slate-600 focus:outline-none focus:border-purple-500 placeholder-slate-500">
+                            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-width="2" d="M21 21l-5-5M17 10.5a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z" /></svg>
+                            <button type="button" onclick="clearHomeSearch()" title="Clear the search" aria-label="Clear the search" class="peer-placeholder-shown:hidden absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center rounded text-slate-400 hover:text-white hover:bg-slate-600">✕</button>
+                        </div>
+                        <button type="button" id="homeSearchCount" onclick="window.scrollTo(0, 0)" class="hidden mt-1.5 w-full text-left text-sm text-purple-300"></button>
+                    </div>`;
+        }
+
+        function typeHomeSearch(value) {
+            homeSearch = value;
+            if (homeView !== 'home') showHomeView('home');
+            else window.scrollTo(0, 0);
+            renderOverviewResults();
+        }
+
+        function clearHomeSearch() {
+            homeSearch = '';
+            const input = document.getElementById('side-search');
+            if (input) { input.value = ''; input.focus({ preventScroll: true }); }
+            renderOverviewResults();
+        }
+
+        // Also the Search button in the phone's bottom bar and the magnifying glass in the shrunk sidebar.
+        function openSideSearch() {
+            if (sidebarCollapsed()) toggleSidebar();
+            const input = document.getElementById('side-search');
+            if (input) { input.focus({ preventScroll: true }); input.select(); }
         }
 
         function renderOverviewResults() {
-            const container = document.getElementById('overviewResults');
-            const query = document.getElementById('overviewSearch').value.trim();
+            const container = document.getElementById('searchResults');
+            const query = activeUser ? homeSearch.trim() : '';
+            document.querySelectorAll('#view-home > header, #view-home > footer').forEach(el => el.classList.toggle('hidden', !!query));
+            document.getElementById('overview').classList.toggle('hidden', !!query || !activeUser);
+            document.getElementById('collectionTiles').classList.toggle('hidden', !!query);
+            container.classList.toggle('hidden', !query);
+            const matches = query ? CollectorStore.search(overviewItems, query) : [];
+            const count = document.getElementById('homeSearchCount');
+            if (count) {
+                count.classList.toggle('hidden', !query);
+                // On a phone the menu covers the results; this button (or Enter) closes it.
+                count.textContent = `${matches.length} match${matches.length === 1 ? '' : 'es'}${HoardPhone.on() && matches.length ? ' · tap to see them' : ''}`;
+            }
             if (!query) {
                 container.innerHTML = '';
                 return;
             }
-            const matches = CollectorStore.search(overviewItems, query);
             if (!matches.length) {
                 container.innerHTML = `<p class="text-slate-400">Nothing in your collections matches "${escapeHtml(query)}".</p>`;
                 return;
             }
             const shown = matches.slice(0, 100);
             container.innerHTML = `
-                <p class="text-sm text-slate-400 mb-3">${matches.length} match${matches.length === 1 ? '' : 'es'}${matches.length > shown.length ? ', showing the first 100' : ''}</p>
+                <h2 class="text-2xl font-black mb-1">Search everything</h2>
+                <p class="text-sm text-slate-400 mb-3">"${escapeHtml(query)}": ${matches.length} match${matches.length === 1 ? '' : 'es'}${matches.length > shown.length ? ', showing the first 100' : ''}</p>
                 <div class="divide-y divide-slate-800 rounded-2xl border border-slate-700 overflow-hidden">
                     ${shown.map(i => `
                         <a href="${encodeURI(i.href)}" class="flex items-center gap-4 px-4 py-3 bg-slate-800/40 hover:bg-slate-800">
-                            <span class="shrink-0 w-28 text-xs font-semibold text-purple-300">${i.icon} ${escapeHtml(i.collectionLabel)}</span>
+                            <span class="hidden sm:block shrink-0 w-28 text-xs font-semibold text-purple-300">${i.icon} ${escapeHtml(i.collectionLabel)}</span>
                             <span class="flex-1 min-w-0">
                                 <span class="block font-semibold truncate">${escapeHtml(i.name)}</span>
-                                <span class="block text-xs text-slate-400 truncate">${escapeHtml(i.detail)}</span>
+                                <span class="block text-xs text-slate-400 truncate"><span class="sm:hidden text-purple-300">${i.icon} ${escapeHtml(i.collectionLabel)} · </span>${escapeHtml(i.detail)}</span>
                             </span>
                             <span class="shrink-0 text-sm text-slate-300">×${i.qty}</span>
-                            <span class="shrink-0 w-20 text-right text-sm text-slate-400">${i.value != null ? formatMoney(i.value) : ''}</span>
+                            <span class="shrink-0 sm:w-20 text-right text-sm text-slate-400">${i.value != null ? formatMoney(i.value) : ''}</span>
                         </a>`).join('')}
                 </div>`;
         }
