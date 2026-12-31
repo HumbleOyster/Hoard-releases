@@ -42,6 +42,16 @@
                 opacity: .5;
             }
         }
+
+        /* Cards on a phone: a fixed number per row (phoneCardsPerRow), and tighter tiles when three fit. */
+        .phone-cards { display: grid; gap: 1rem 0.75rem; grid-template-columns: repeat(var(--per-row), minmax(0, 1fr)); }
+        @media (orientation: landscape) { .phone-cards { grid-template-columns: repeat(var(--per-row-wide), minmax(0, 1fr)); } }
+        .phone-cards-small { gap: 0.75rem 0.5rem; }
+        .phone-cards-small [data-count-stack] > span:first-child { display: none; }
+        .phone-cards-small .top-1\.5 { font-size: 8px; letter-spacing: 0; padding: 2px 3px; }
+        .phone-cards-small [data-card-line] { flex-wrap: wrap; justify-content: space-between; font-size: 11px; }
+        .phone-cards-small [data-card-line] > p { order: -1; flex-basis: 100%; }
+        .phone-cards-small [data-card-line] > span { width: auto; }
     </style>
     <script src="collector-store.js"></script>
     <script src="hoard-cloud.js"></script>
@@ -823,7 +833,7 @@
                         ${renderCountStack(card, 'foil', counts.foil, isDCC ? 'Emerald' : isXM ? 'Parallel' : 'Foil', 'left-1.5')}
                         ${renderCountStack(card, 'standard', counts.standard, isDCC ? (card.counter || 'Standard') : 'Standard', 'right-1.5')}
                     </div>
-                    <div class="mt-2 flex items-start gap-1 text-xs">
+                    <div data-card-line class="mt-2 flex items-start gap-1 text-xs">
                         <span class="${isXM ? 'hidden' : 'w-14 shrink-0 text-left'}">${cardPriceHtml(card, 'foil')}</span>
                         <p class="flex-1 min-w-0 text-center ${getRarityColor(card.rarity)}">${(isMTG || isSW || isTF || isLorcana || isDCC || isXM) && card.collector_number ? `#${escapeHtml(card.collector_number)} · ` : ''}${card.variant ? `${escapeHtml(card.variant)} · ` : ''}${escapeHtml(isXM ? (card.label || card.setName || '') : isDCC ? (card.setName || card.rarity) : String(card.rarity || '').replace(/_/g, ' '))}</p>
                         <span class="${isXM ? 'hidden' : 'w-14 shrink-0 text-right'}">${cardPriceHtml(card, 'standard')}</span>
@@ -867,7 +877,7 @@
                 </div>`;
             }
             return `
-                <div onclick="event.stopPropagation()" class="absolute bottom-1.5 ${side} flex flex-col items-center gap-0.5 rounded-lg px-1 py-1 cursor-default shadow-lg ${isFoil ? 'bg-amber-600/90 border border-amber-300/70' : 'bg-slate-900/90 border border-slate-500/70'}" style="max-height: 50%">
+                <div data-count-stack onclick="event.stopPropagation()" class="absolute bottom-1.5 ${side} flex flex-col items-center gap-0.5 rounded-lg px-1 py-1 cursor-default shadow-lg ${isFoil ? 'bg-amber-600/90 border border-amber-300/70' : 'bg-slate-900/90 border border-slate-500/70'}" style="max-height: 50%">
                     <span class="text-[9px] font-bold uppercase tracking-wide text-white/90 leading-none">${escapeHtml(label)}</span>
                     <button ${disabled} onclick="event.stopPropagation(); addToCollection('${id}', '${type}')" aria-label="Add ${escapeHtml(label)}" class="${btn} bg-green-600 hover:bg-green-500">+</button>
                     <span class="text-sm font-bold text-white leading-none min-w-[16px] text-center">${count}</span>
@@ -1151,15 +1161,15 @@
 
                         <main class="flex-1 min-w-0 p-6 lg:p-8 pb-20 overflow-y-auto">
                             <div class="max-w-[2400px] mx-auto">
-                                <div class="inline-block mb-4 px-4 py-2 bg-gradient-to-r from-purple-600/20 to-cyan-600/20 rounded-full border border-purple-500/30 backdrop-blur-sm">
+                                <div data-phone-hide class="inline-block mb-4 px-4 py-2 bg-gradient-to-r from-purple-600/20 to-cyan-600/20 rounded-full border border-purple-500/30 backdrop-blur-sm">
                                     <span class="text-sm font-semibold tracking-wider text-purple-300">PREMIUM COLLECTION</span>
                                 </div>
                                 <h2 class="text-6xl font-black mb-4 tracking-tight">
                                     <span class="bg-gradient-to-r from-purple-400 via-pink-400 to-cyan-400 bg-clip-text text-transparent">Choose Your Game</span>
                                 </h2>
-                                <p class="text-xl text-slate-400 font-light max-w-3xl leading-relaxed mb-8">Your digital sanctuary for trading cards across multiple universes.</p>
+                                <p data-phone-hide class="text-xl text-slate-400 font-light max-w-3xl leading-relaxed mb-8">Your digital sanctuary for trading cards across multiple universes.</p>
 
-                                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 min-[2100px]:grid-cols-5 gap-6">
+                                <div data-big-tiles class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 min-[2100px]:grid-cols-5 gap-6">
                                     ${filteredCategories.map((category, index) => `
                                         <div onclick="navigateTo('${category.id}')" class="group relative cursor-pointer fade-in-up" style="animation-delay: ${index * 0.15}s">
                                             <div class="relative h-96 rounded-2xl overflow-hidden bg-gradient-to-br from-slate-800/50 to-slate-900/50 border border-slate-700/50 backdrop-blur-sm transition-all duration-500 hover:scale-105 hover:border-slate-600">
@@ -1314,7 +1324,7 @@
                                             <h1 class="${pinned ? 'text-3xl mb-0.5' : 'text-5xl mb-2'} font-black">${escapeHtml(getViewTitle())}${state.view === 'sets' ? foundInTag(state.selectedSet || state.selectedParent, 'text-lg ml-3 align-middle') : ''}</h1>
                                             <p class="text-slate-400 ${pinned ? 'text-sm' : 'text-lg'}">${escapeHtml(getViewDescription())}</p>
                                         </div>
-                                        ${bannerFilters ? `
+                                        ${bannerFilters ? `${phoneCardsControl()}
                                         <div class="ml-auto shrink-0 flex flex-col items-end gap-1">
                                             ${filtersToggleHtml(activeBannerFilters())}
                                             <span id="banner-count" class="text-sm text-slate-400">${bannerCount}</span>
@@ -1489,7 +1499,7 @@
                     <li><b>Rarity</b> and <b>Type</b> (Creature, Land, Instant...).</li>
                     <li><b>Finish</b> (Magic): cards made in foil and non-foil, non-foil only, foil only, or etched.</li>
                     <li><b>Collection</b>: all cards, cards in your collection, cards <b>missing for a full set</b>, missing and not ordered, ordered, or on your Wish page. A full set means one standard copy of each card, or a foil copy when the card only comes in foil. A foil of a card that also comes non-foil does not count.</li>
-                    <li><b>Card size</b>: drag the slider to fit more or fewer cards across the screen; <b>Auto</b> goes back to the normal layout. Your size is remembered.</li>
+                    <li><b>Card size</b>: drag the slider to fit more or fewer cards across the screen; <b>Auto</b> goes back to the normal layout. Your size is remembered. A phone has <b>Per row</b> buttons instead: 1, 2 or 3 cards side by side, twice as many when you turn it sideways. The phone remembers its own choice, so the PC's size doesn't change it.</li>
                 </ul>` },
             search: { title: 'Search', html: `
                 <p>The <b>search box</b> is at the top of the sidebar on every page of a game. While you type, it narrows the page you're on (the sets, a set's cards or My Collection). Press <b>Enter</b>, or click the line under the box, to search <b>every card of the game</b>; the results open here. With the sidebar closed, the magnifying glass in the strip opens it.</p>
@@ -2801,12 +2811,43 @@
             return state.cardTileSize;
         }
 
+        // On a phone the slider's width would leave one card on the screen (the size is chosen on a PC and synced), so a phone
+        // has its own setting: 1, 2 or 3 cards per row, twice as many when it's turned sideways. Saved as phoneCardsPerRow.
+        function phoneCardsPerRow() {
+            if (state.phoneCardsPerRow == null) {
+                try {
+                    const me = JSON.parse(localStorage.getItem('collectorAppData') || '{}').currentUserId;
+                    state.phoneCardsPerRow = (me && Number(CollectorStore.loadCollection('card-vault', me).phoneCardsPerRow)) || 2;
+                } catch (e) { state.phoneCardsPerRow = 2; }
+            }
+            return state.phoneCardsPerRow;
+        }
+
+        function setPhoneCardsPerRow(n) {
+            state.phoneCardsPerRow = n;
+            try {
+                const me = JSON.parse(localStorage.getItem('collectorAppData') || '{}').currentUserId;
+                if (me) CollectorStore.saveCollection('card-vault', { ...CollectorStore.loadCollection('card-vault', me), phoneCardsPerRow: n }, me);
+            } catch (e) { /* keep the in-page size */ }
+            renderQuietly();
+        }
+
+        function phoneCardsControl() {
+            if (!HoardPhone.on()) return '';
+            const now = phoneCardsPerRow();
+            return `
+                        <div data-cards-per-row role="group" aria-label="Cards per row" class="shrink-0 flex items-center gap-2 text-xs text-slate-400">Per row
+                            <span class="flex rounded-lg border border-slate-700 overflow-hidden">${[1, 2, 3].map(n => `<button onclick="setPhoneCardsPerRow(${n})" aria-pressed="${n === now}" class="w-9 h-9 text-sm font-bold ${n === now ? 'bg-amber-500 text-slate-950' : 'bg-slate-800/80 text-slate-300'}">${n}</button>`).join('')}</span>
+                        </div>`;
+        }
+
         function cardGridStyle() {
             const n = cardTileSize();
             return n ? `grid-template-columns: repeat(auto-fill, minmax(${n}px, 1fr))` : '';
         }
 
         function cardGridAttrs() {
+            if (HoardPhone.on()) return `class="card-grid phone-cards${phoneCardsPerRow() > 2 ? ' phone-cards-small' : ''}" style="--per-row: ${phoneCardsPerRow()}; --per-row-wide: ${phoneCardsPerRow() * 2}"`;
             return cardTileSize() ? `class="card-grid grid gap-4" style="${cardGridStyle()}"`
                 : 'class="card-grid grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"';
         }
@@ -2833,6 +2874,7 @@
         }
 
         function cardSizeControl() {
+            if (HoardPhone.on()) return ''; // see phoneCardsControl, which shows without opening the filters
             const n = cardTileSize();
             return `
                         <div class="flex items-center gap-2">
@@ -2886,7 +2928,7 @@
             let i = 0;
             return `
                 <div class="mb-6 ${LOCKED_BAR}">
-                    ${cardSizeControl()}
+                    ${cardSizeControl()}${phoneCardsControl()}
                     <span class="text-sm text-slate-300">${cards.length} ordered ${cards.length === 1 ? 'card' : 'cards'}${arrived ? `, ${arrived} already in your collection` : ''}</span>
                     ${arrived && !state.sharedView ? `<button onclick="clearArrivedOrders()" class="ml-auto text-sm font-semibold px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white">Clear the ${arrived} that ${arrived === 1 ? 'is' : 'are'} in my collection</button>` : ''}
                 </div>
@@ -3239,6 +3281,7 @@
                         ${wishSelect('wishCardHave', 'Collection', [['all', 'All cards'], ['missing', 'Not in my collection'], ['unordered', 'Not in my collection, not ordered'], ['ordered', 'Ordered'], ['owned', 'In my collection']])}
                         ${cardSizeControl()}
                         `}
+                        ${phoneCardsControl()}
                         ${filtersToggleHtml(wishFiltered('wishCard') ? ['search or filters'] : [])}
                         ${wishClearButton('wishCard')}
                         <div class="ml-auto flex items-center gap-4 text-sm text-slate-400">
@@ -4971,6 +5014,8 @@
         }
 
         // Card size in the deck page's My Collection (Bob's call): a slider, saved per user as deckTileSize.
+        // On a phone there are always at least two cards side by side.
+        function deckTileWidth() { return HoardPhone.on() ? `min(${deckTileSize()}px, 45%)` : `${deckTileSize()}px`; }
         function deckTileSize() {
             if (!state.deckTileSize) {
                 try {
@@ -4983,7 +5028,7 @@
 
         function setDeckTileSize(value, save) {
             state.deckTileSize = Math.min(280, Math.max(80, Number(value) || 130));
-            document.querySelectorAll('#deck-add-results .grid').forEach(g => { g.style.gridTemplateColumns = `repeat(auto-fill, minmax(${state.deckTileSize}px, 1fr))`; });
+            document.querySelectorAll('#deck-add-results .grid').forEach(g => { g.style.gridTemplateColumns = `repeat(auto-fill, minmax(${deckTileWidth()}, 1fr))`; });
             if (!save) return;
             try {
                 const me = JSON.parse(localStorage.getItem('collectorAppData') || '{}').currentUserId;
@@ -5073,7 +5118,7 @@
         function cardManaValue(c) { return Math.max(0, Math.floor(Number(c.cmc) || 0)); }
         function deckManaGroupsHtml(r, sec, limit) {
             const mode = sec.lead ? 'lead' : sec.sig ? 'sig' : '';
-            const grid = cards => `<div class="grid gap-2" style="grid-template-columns: repeat(auto-fill, minmax(${deckTileSize()}px, 1fr))">${cards.map(c => deckTileHtml(r, c, mode)).join('')}</div>`;
+            const grid = cards => `<div class="grid gap-2" style="grid-template-columns: repeat(auto-fill, minmax(${deckTileWidth()}, 1fr))">${cards.map(c => deckTileHtml(r, c, mode)).join('')}</div>`;
             if (sec.key === 'Lands') return grid(sec.cards.slice(0, limit));
             const sorted = sec.cards.slice().sort((a, b) => cardManaValue(a) - cardManaValue(b) || a.name.localeCompare(b.name));
             const all = new Map();

@@ -54,11 +54,26 @@
     html.hoard-phone [data-banner] > [data-banner-title] { flex: 1 1 10rem; }
     html.hoard-phone [data-banner="back"] > [data-banner-icon] { display: none; }
     html.hoard-phone [data-banner="back"] > [data-banner-title] { flex-basis: 100%; order: 3; }
+    /* Card Vault's cards-per-row buttons: next to a set's name, or left of Filters. */
+    html.hoard-phone [data-banner=""] > [data-banner-title] { flex-basis: 14rem; }
+    html.hoard-phone [data-banner="back"] > [data-cards-per-row] { order: 4; }
+    html.hoard-phone [data-banner="back"]:has(> [data-cards-per-row]) > [data-banner-title] { flex: 1 1 8rem; }
     html.hoard-phone header.pt-12 { padding-top: 1.25rem; padding-bottom: 1rem; }
     html.hoard-phone header.pt-12 [data-banner-icon] { width: 3.5rem; height: 3.5rem; }
     html.hoard-phone #view-home > header { padding-top: 1.5rem; padding-bottom: 1.25rem; }
     html.hoard-phone #view-home > header .mb-6 { margin-bottom: 0.75rem; }
-    html.hoard-phone #collectionTiles .relative.h-full { min-height: 0; }
+    html.hoard-phone [data-phone-hide] { display: none; }
+    /* The big tiles on the home page and Card Vault's first page: two small ones side by side, so they fit without much scrolling. */
+    html.hoard-phone [data-big-tiles] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 0.75rem; }
+    @media (orientation: landscape) { html.hoard-phone [data-big-tiles] { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; } }
+    html.hoard-phone [data-big-tiles] > * > div { height: 100%; min-height: 0; border-radius: 1rem; }
+    html.hoard-phone [data-big-tiles] > * > div > .flex-col { padding: 0.75rem; }
+    html.hoard-phone [data-big-tiles] > * > div > .flex-col > :first-child { width: 2.25rem; height: 2.25rem; margin-bottom: 0.5rem; border-radius: 0.65rem; animation: none; }
+    html.hoard-phone [data-big-tiles] > * > div > .flex-col > :first-child svg { width: 1.25rem; height: 1.25rem; }
+    html.hoard-phone [data-big-tiles] h2, html.hoard-phone [data-big-tiles] h3 { font-size: 1rem; line-height: 1.25; margin-bottom: 0.35rem; }
+    html.hoard-phone [data-big-tiles] p { display: none; }
+    html.hoard-phone [data-big-tiles] .mt-auto, html.hoard-phone [data-big-tiles] .mt-auto > div:not(.w-2) { padding: 0; background: none; border: 0; gap: 0.35rem; }
+    html.hoard-phone [data-big-tiles] .mt-auto span { font-size: 0.75rem; line-height: 1.2; }
     /* Front and back of a card: one above the other instead of side by side. */
     html.hoard-phone [data-card-sides] { flex-direction: column; align-items: center; gap: 0.5rem; }
     html.hoard-phone [data-card-sides] img { max-height: 33vh !important; max-width: 70vw !important; }
