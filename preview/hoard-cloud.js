@@ -7,7 +7,7 @@
 //   auth:  /auth/v1/signup, /auth/v1/token?grant_type=password|refresh_token, /auth/v1/logout
 //   data:  /rest/v1/collections  (user_id, key, data jsonb, updated_at), one row per collection
 //          /rest/v1/shares (owner_id, viewer_id, key), /rest/v1/profiles (id, display_name, email),
-//          /rest/v1/rpc/find_user_by_email
+//          /rest/v1/rpc/find_user_by_email, /rest/v1/rpc/sign_in_email (docs/supabase-name-sign-in.sql)
 // Opening a collection a friend shared stores ONE read-only copy as a stand-in local user,
 // users['cloud:<their id>'] = { cloudCopy: true, displayName, email, sharedCollections: {[viewer]: [key]},
 // collections: {[key]: data}, fetchedAt }, so the pages' existing ?sharedFrom= view works unchanged.
@@ -57,6 +57,7 @@
         if (code === 'invalid_credentials' || raw.includes('invalid login')) return 'That email and password don\'t match an online account.';
         if (code === 'user_already_exists' || code === 'email_exists' || raw.includes('already registered')) return 'There is already an online account with this email. Use Sign in instead.';
         if (code === 'weak_password' || raw.includes('password should')) return 'That password is too short or too simple. Use at least 6 characters.';
+        if (code === 'same_password') return 'That is already your online password. Pick a different one.';
         if (code === 'email_not_confirmed' || raw.includes('not confirmed')) return 'This account\'s email hasn\'t been confirmed yet. Click the link in the email Supabase sent, then sign in.';
         if (code === 'email_address_invalid' || raw.includes('invalid format') || raw.includes('email address')) return 'That email address isn\'t accepted. Check it for typos.';
         if (code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit' || status === 429) return 'Too many tries in a short time. Wait a minute and try again.';
@@ -125,6 +126,57 @@
             body: { email: String(email).trim().toLowerCase(), password }
         });
         return sessionFrom(json);
+    }
+
+    // Sign in with an email or a display name. Supabase only knows emails, so a name goes to sign_in_email()
+    // (docs/supabase-name-sign-in.sql) first, which gives the email back only when the password is right.
+    async function signInAs(identifier, password, opts = {}) {
+        const who = String(identifier).trim();
+        if (who.includes('@')) return signIn(who, password, opts);
+        let answer;
+        try {
+            answer = await call('/rest/v1/rpc/sign_in_email', {
+                method: 'POST', fetchImpl: opts.fetchImpl, body: { login_name: who, login_password: password }
+            });
+        } catch (err) {
+            // The script hasn't been run in Supabase yet.
+            if (err.status === 404) throw new CloudError('Signing in with a display name isn\'t switched on yet. Use your email instead.', 'setup');
+            throw err;
+        }
+        if (answer?.email) return signIn(answer.email, password, opts);
+        if (answer?.error === 'wait') throw new CloudError('Too many wrong tries for this name. Wait 15 minutes, or sign in with your email.', 'wait');
+        if (answer?.error === 'several') throw new CloudError('More than one account has this name and password. Sign in with your email instead.', 'several');
+        throw new CloudError('That name and password don\'t match an online account.', 'auth');
+    }
+
+    // Changes the online password. Signing in with the current one first proves it's really you; Supabase then signs
+    // the account out on its other devices. Saves the fresh sign-in on the local user.
+    async function changePassword(localUserId, current, next, opts = {}) {
+        const link = getLink(localUserId);
+        if (!link?.refreshToken) throw new CloudError('Sign in to your online account first.', 'expired');
+        const session = await signIn(link.email, current, opts);
+        if (session.userId !== link.userId) throw new CloudError('This is a different online account.', 'error');
+        saveLink(localUserId, session);
+        if (next !== current) {
+            await call('/auth/v1/user', {
+                method: 'PUT', token: session.accessToken, fetchImpl: opts.fetchImpl, body: { password: next, current_password: current }
+            });
+        }
+    }
+
+    // The display name on the online account: what friends see, and what you can sign in with.
+    async function onlineName(localUserId, opts = {}) {
+        const { token, uid } = await me(localUserId, opts);
+        const rows = await call(`/rest/v1/profiles?select=display_name&id=eq.${encodeURIComponent(uid)}`, { token, fetchImpl: opts.fetchImpl });
+        return rows?.[0]?.display_name || '';
+    }
+
+    async function setOnlineName(localUserId, name, opts = {}) {
+        const { token, uid } = await me(localUserId, opts);
+        await call(`/rest/v1/profiles?id=eq.${encodeURIComponent(uid)}`, {
+            method: 'PATCH', token, fetchImpl: opts.fetchImpl, body: { display_name: name }, headers: { Prefer: 'return=minimal' }
+        });
+        await call('/auth/v1/user', { method: 'PUT', token, fetchImpl: opts.fetchImpl, body: { data: { display_name: name } } });
     }
 
     async function refresh(refreshToken, opts = {}) {
@@ -856,7 +908,7 @@
 
     const api = {
         CONFIG, COLLECTION_KEYS, CloudError,
-        signUp, signIn, refresh, signOut,
+        signUp, signIn, signInAs, changePassword, onlineName, setOnlineName, refresh, signOut,
         getLink, saveLink, accessToken,
         listOnline, uploadAll, sameData, stableStringify,
         describe, isEmpty, label, saveBackup,

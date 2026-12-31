@@ -349,8 +349,9 @@
             <section id="view-account" class="hidden px-6 lg:px-10 py-10 max-w-[1600px]">
                 <button onclick="showHomeView('home')" class="mb-6 text-slate-300 hover:text-white text-sm">← Back to collections</button>
                 <h2 class="text-4xl font-black mb-2 bg-gradient-to-r from-purple-400 via-pink-400 to-cyan-400 bg-clip-text text-transparent">Account</h2>
-                <p class="text-slate-400 mb-8">Your profile on this PC and your online account.</p>
+                <p class="text-slate-400 mb-8">Your profile on this PC, your password and your online account.</p>
                 <div class="grid gap-6 xl:grid-cols-2 items-start">
+                    <div class="space-y-6 min-w-0">
                     <div class="bg-slate-900/80 border border-slate-700 rounded-2xl p-6">
                         <h3 class="text-xl font-bold mb-1">Profile on this PC</h3>
                         <p class="text-xs text-slate-400 mb-4">Name, email, which collections show, and sharing with other profiles on this PC.</p>
@@ -382,6 +383,18 @@
                             <button class="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 font-semibold">Save profile</button>
                         </form>
                     </div>
+                    <div class="bg-slate-900/80 border border-slate-700 rounded-2xl p-6">
+                        <h3 class="text-xl font-bold mb-1">Password</h3>
+                        <p id="passwordNote" class="text-xs text-slate-400 mb-4"></p>
+                        <div id="passwordMessage" class="hidden"></div>
+                        <form onsubmit="changePassword(event)" class="space-y-3">
+                            <div class="relative"><input id="passwordCurrent" required type="password" autocomplete="current-password" placeholder="Current password" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 pr-16" /><button type="button" data-show-password class="absolute inset-y-0 right-0 px-3 text-sm font-semibold text-cyan-300 hover:text-cyan-200">Show</button></div>
+                            <div class="relative"><input id="passwordNew" required type="password" minlength="6" autocomplete="new-password" placeholder="New password (min 6)" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 pr-16" /><button type="button" data-show-password class="absolute inset-y-0 right-0 px-3 text-sm font-semibold text-cyan-300 hover:text-cyan-200">Show</button></div>
+                            <div class="relative"><input id="passwordAgain" required type="password" minlength="6" autocomplete="new-password" placeholder="New password again" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 pr-16" /><button type="button" data-show-password class="absolute inset-y-0 right-0 px-3 text-sm font-semibold text-cyan-300 hover:text-cyan-200">Show</button></div>
+                            <button id="passwordButton" class="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 font-semibold disabled:opacity-50">Change password</button>
+                        </form>
+                    </div>
+                    </div>
                     <div id="onlineAccountCard" class="bg-slate-900/80 border border-slate-700 rounded-2xl p-6">
                         <h3 class="text-xl font-bold mb-4"><span id="cloudDot" class="inline-block w-2.5 h-2.5 rounded-full bg-slate-400 mr-2 align-middle"></span>Online account</h3>
                         <div id="cloudMessage" class="hidden mb-4 rounded-lg px-4 py-3 text-sm"></div>
@@ -402,19 +415,19 @@
                 <h2 class="text-2xl font-black mb-2">Sign In</h2>
                 <p class="text-slate-400 text-sm mb-4">Use your Hoard account.</p>
                 <form onsubmit="loginUser(event)" class="space-y-3">
-                    <input id="loginIdentifier" required placeholder="Email (or display name)" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
-                    <input id="loginPassword" required type="password" placeholder="Password" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
+                    <input id="loginIdentifier" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Display name or email" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
+                    <div class="relative"><input id="loginPassword" required type="password" autocomplete="current-password" placeholder="Password" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 pr-16" /><button type="button" data-show-password class="absolute inset-y-0 right-0 px-3 text-sm font-semibold text-cyan-300 hover:text-cyan-200">Show</button></div>
                     <button id="loginButton" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-semibold disabled:opacity-50">Sign in</button>
                 </form>
                 <p class="text-sm text-slate-400 mt-4 text-center">New to Hoard? <button type="button" onclick="showAuthCard('register')" class="text-cyan-300 hover:text-cyan-200 underline font-semibold">Create an account</button></p>
             </div>
             <div id="registerCard" class="hidden bg-slate-900 border border-slate-700 rounded-2xl p-6">
                 <h2 class="text-2xl font-black mb-2">Create Account</h2>
-                <p class="text-slate-400 text-sm mb-4">Makes your Hoard account, online too, so you can use it on another PC and share collections with friends.</p>
+                <p class="text-slate-400 text-sm mb-4">Makes your Hoard account, online too, so you can use it on your phone or another PC and share collections with friends. You can sign in with the display name or the email.</p>
                 <form onsubmit="registerUser(event)" class="space-y-3">
                     <input id="registerDisplayName" required placeholder="Display name" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
                     <input id="registerEmail" required type="email" placeholder="Email" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
-                    <input id="registerPassword" required type="password" minlength="6" placeholder="Password (min 6)" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600" />
+                    <div class="relative"><input id="registerPassword" required type="password" minlength="6" autocomplete="new-password" placeholder="Password (min 6)" class="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-600 pr-16" /><button type="button" data-show-password class="absolute inset-y-0 right-0 px-3 text-sm font-semibold text-cyan-300 hover:text-cyan-200">Show</button></div>
                     <button id="registerButton" class="w-full py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 font-semibold disabled:opacity-50">Create account</button>
                 </form>
                 <p class="text-sm text-slate-400 mt-4 text-center">Already have an account? <button type="button" onclick="showAuthCard('signin')" class="text-emerald-300 hover:text-emerald-200 underline font-semibold">Sign in</button></p>
@@ -473,9 +486,10 @@
                         </ul>` },
                     { title: 'Account page', html: `
                         <ul>
-                            <li><b>Profile on this PC</b>: change your display name and email, pick which collections show on your account, and choose which other profiles on this PC can see which of your collections (read-only). Click <b>Save profile</b>.</li>
+                            <li><b>Profile on this PC</b>: change your display name and email, pick which collections show on your account, and choose which other profiles on this PC can see which of your collections (read-only). Click <b>Save profile</b>. Your online account gets the same display name, and you can sign in with it.</li>
+                            <li><b>Password</b>: type your current password, then the new one twice, and click <b>Change password</b>. It changes your online password and your profile on this PC together; your phone and other PCs then ask you to sign in online again with the new one (their collections stay on them meanwhile). Hoard can't show the password you have now, because it's only kept scrambled; <b>Show</b> in a password box lets you check what you type.</li>
                             <li><b>Online account</b> (next to it, or below on a narrow window) ties your profile to an account on the internet, so the same collections can be on another PC and shared with friends on their own PCs.</li>
-                            <li>Not signed in online yet: <b>Create online account</b> (email and password, at least 6 characters) or <b>Sign in</b> if you already made one. Your collections on this computer stay exactly as they are.</li>
+                            <li>Not signed in online yet: <b>Create online account</b> (email and password, at least 6 characters) or <b>Sign in</b> (display name or email) if you already made one. The password you use becomes your profile's password on this PC too. Your collections on this computer stay exactly as they are.</li>
                             <li><b>Automatic sync</b>: once signed in, you don't need to upload anything. A few seconds after you change a collection (on any page), Hoard uploads it and checks it arrived. It also brings down changes you made on another PC or your phone: when this home page opens, when you come back to Hoard, and every minute while the home page is on screen. The Vehicles page does the same for your vehicles. With no internet, changes wait and go up when it's back (Hoard tries every minute).</li>
                             <li>To stop it, untick <b>Automatic sync</b> (it's on unless you turn it off). While it's off nothing goes up or comes down by itself, the label by your name says "Auto sync off", and <b>Sync now</b> syncs when you click it.</li>
                             <li>The table lists each collection <b>on this PC</b> next to the <b>online copy</b>. <b>Sync now</b> syncs straight away. The line under Vehicles says how its pictures and receipts are doing, and the line under Book Worm does the same for photos of comic issues.</li>
@@ -486,7 +500,7 @@
                         </ul>` },
                     { title: 'Hoard on an iPhone', html: `
                         <ul>
-                            <li>Open Hoard's web address in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Open Hoard from its new icon and sign in with your online account: your collections come down to the phone.</li>
+                            <li>Open Hoard's web address in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Open Hoard from its new icon and sign in with your online account (display name or email, and password): your collections come down to the phone.</li>
                             <li>It's the same Hoard, laid out for a small screen: the bar at the bottom has <b>Home</b>, <b>Menu</b> (what the sidebar shows on a PC), <b>Search</b> (in a card game) and <b>Guide</b>.</li>
                             <li>What you add on the phone goes to your online account by itself, and shows on your PC within a minute or so while its home page is on screen (Vehicles does the same for your vehicles). Changes made on the PC show on the phone the same way.</li>
                             <li>It opens without internet too; looking up new cards, sets and books needs a connection.</li>
@@ -510,10 +524,11 @@
                         </ul>` },
                     { title: 'Signing in and creating an account', html: `
                         <ul>
-                            <li>The start screen shows <b>Sign In</b> (email or display name, and password). <b>Create an account</b> underneath opens the form for a new account.</li>
+                            <li>The start screen shows <b>Sign In</b> (display name or email, and password; <b>Show</b> lets you check what you typed). <b>Create an account</b> underneath opens the form for a new account.</li>
                             <li><b>Create account</b> (display name, email, password of at least 6 characters) makes your profile on this PC <b>and</b> your online account in one go, signed in to both. If the internet is down, only the profile on this PC is made; finish the online part later from <b>Account</b>, Online account.</li>
-                            <li><b>Sign In</b> on a PC where you haven't used Hoard before (with your email) signs in to your online account, makes your profile on that PC and downloads your uploaded collections.</li>
-                            <li>Profiles made before 1.9.9 keep their old password on this PC; their online account is separate (see Account page).</li>
+                            <li><b>Sign In</b> on a PC where you haven't used Hoard before, or on a new phone, signs in to your online account, makes your profile on that PC and downloads your uploaded collections.</li>
+                            <li>If somebody else has the same display name, your password decides which account opens. After 10 wrong tries for a name, wait 15 minutes or use the email.</li>
+                            <li>If you changed your online password on another device, sign in here with the new one: this PC takes it over. To change it, see <b>Password</b> on the Account page.</li>
                         </ul>` },
                 ],
             });
@@ -545,7 +560,7 @@
         // an online account. New profiles keep a salted SHA-256 of the password (passwordHash), not the
         // password; older profiles keep their old plaintext password until it's changed.
         function showAuthCard(which) {
-            document.querySelectorAll('#authScreen form').forEach(f => f.reset());
+            document.querySelectorAll('#authScreen form').forEach(f => { f.reset(); hidePasswords(f); });
             document.getElementById('signInCard').classList.toggle('hidden', which !== 'signin');
             document.getElementById('registerCard').classList.toggle('hidden', which !== 'register');
             setAuthMessage('');
@@ -569,6 +584,31 @@
         async function localPasswordRecord(password) {
             const salt = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(b => b.toString(16).padStart(2, '0')).join('');
             return { passwordSalt: salt, passwordHash: await hashPassword(password, salt) };
+        }
+
+        // One password for both (Bob's call, 1.9.78): whenever the online password is typed in and right, or changed,
+        // the profile on this device gets it too. Older profiles lose their plaintext copy here.
+        async function setLocalPassword(userId, password) {
+            const record = await localPasswordRecord(password);
+            const appData = loadAppData();
+            const user = appData.users[userId];
+            if (!user) return;
+            delete user.password;
+            Object.assign(user, record);
+            saveAppData(appData);
+            if (activeUser?.id === userId) activeUser = { id: userId, ...user };
+        }
+
+        // Show / Hide in every password box.
+        document.addEventListener('click', event => {
+            const button = event.target.closest?.('[data-show-password]');
+            if (!button) return;
+            const input = button.parentElement.querySelector('input');
+            input.type = input.type === 'password' ? 'text' : 'password';
+            button.textContent = input.type === 'password' ? 'Show' : 'Hide';
+        });
+        function hidePasswords(root) {
+            root.querySelectorAll('[data-show-password]').forEach(b => { b.textContent = 'Show'; b.parentElement.querySelector('input').type = 'password'; });
         }
 
         async function passwordMatches(user, password) {
@@ -652,34 +692,35 @@
                     return;
                 }
 
-                // No profile on this PC matches: try the online account (e.g. a new PC).
-                if (!identifier.includes('@')) {
-                    setAuthMessage('Invalid display name/email or password.');
-                    return;
-                }
+                // No profile on this PC matches: try the online account (e.g. a new phone or PC), by name or email.
                 setAuthMessage('Checking your online account…', 'info');
                 let session;
                 try {
-                    session = await HoardCloud.signIn(identifier, password);
+                    session = await HoardCloud.signInAs(identifier, password);
                 } catch (err) {
-                    setAuthMessage(err.code === 'auth' ? 'Invalid email or password.' : err.message);
+                    setAuthMessage(err.code === 'auth' ? 'Wrong name, email or password.' : err.message);
                     return;
                 }
                 const fresh = loadAppData();
-                const sameEmail = Object.entries(fresh.users).find(([, u]) => !u.cloudCopy && (u.email || '').toLowerCase() === identifier);
+                const own = Object.entries(fresh.users).filter(([, u]) => !u.cloudCopy);
+                const known = own.find(([, u]) => u.cloud?.userId === session.userId) ||
+                    own.find(([, u]) => !u.cloud?.userId && (u.email || '').toLowerCase() === session.email);
+                const record = await localPasswordRecord(password);
                 let userId;
-                if (sameEmail) {
-                    // A profile on this PC with this email but a different password: sign in to it and link it.
-                    userId = sameEmail[0];
+                if (known) {
+                    // This account's profile on this PC still had an older password: it takes the online one.
+                    userId = known[0];
+                    delete known[1].password;
+                    Object.assign(known[1], record);
                 } else {
                     userId = createUserId();
-                    fresh.users[userId] = newLocalUser(session.displayName || identifier.split('@')[0], identifier, await localPasswordRecord(password));
+                    fresh.users[userId] = newLocalUser(session.displayName || session.email.split('@')[0], session.email, record);
                 }
                 fresh.users[userId].cloud = { ...(fresh.users[userId].cloud || {}), ...session, linkedAt: new Date().toISOString() };
                 fresh.currentUserId = userId;
                 saveAppData(fresh);
 
-                if (!sameEmail) {
+                if (!known) {
                     // New on this PC: bring down the account's name and collections.
                     try {
                         const online = await HoardCloud.listOnline(userId);
@@ -816,6 +857,7 @@
             updateCollectionAccess();
             renderOverview();
             cloudState.online = null;
+            cloudState.name = null;
             updateCloudDot();
             // Quietly check the online copy so the dot on the Online account button is right.
             if (activeUser && HoardCloud.getLink(activeUser.id)?.refreshToken) {
@@ -1030,6 +1072,7 @@
         function openAccount(focus) {
             if (!activeUser) return;
             fillProfileForm();
+            resetPasswordForm();
             document.getElementById('settingsMessage').classList.add('hidden');
             cloudState.confirm = null;
             setCloudMessage('');
@@ -1055,6 +1098,68 @@
             document.getElementById('settingCollectionMilwaukee').checked = enabled.includes('milwaukee');
             document.getElementById('settingCollectionVehicles').checked = enabled.includes('vehicles');
             renderSharePermissionsEditor();
+        }
+
+        // ---- Password card (Bob's call, 1.9.78) ----
+        function setPasswordMessage(text, kind = 'error') {
+            const box = document.getElementById('passwordMessage');
+            box.className = text ? 'mb-4 rounded-lg px-4 py-3 text-sm ' + (kind === 'ok'
+                ? 'bg-emerald-900/60 border border-emerald-700 text-emerald-100'
+                : 'bg-rose-900/60 border border-rose-700 text-rose-100') : 'hidden';
+            box.textContent = text;
+        }
+
+        function resetPasswordForm() {
+            const form = document.getElementById('passwordCurrent').form;
+            form.reset();
+            hidePasswords(form);
+            setPasswordMessage('');
+            renderPasswordNote();
+        }
+
+        function renderPasswordNote() {
+            const link = HoardCloud.getLink(activeUser.id);
+            document.getElementById('passwordNote').textContent = (link
+                ? 'Changes your online password and your profile on this PC together. Your other devices are signed out online until you sign in there with the new password.'
+                : 'Changes the password of your profile on this PC.')
+                + ' Saved passwords are scrambled, so Hoard can\'t show the one you have now; Show lets you check what you type.';
+        }
+
+        async function changePassword(event) {
+            event.preventDefault();
+            const userId = activeUser.id;
+            const current = document.getElementById('passwordCurrent').value;
+            const next = document.getElementById('passwordNew').value;
+            if (next !== document.getElementById('passwordAgain').value) { setPasswordMessage('The two new passwords aren\'t the same. Use Show to check them.'); return; }
+            const link = HoardCloud.getLink(userId);
+            if (link && !link.refreshToken) { setPasswordMessage('Sign in under Online account first, so both your passwords change together.'); return; }
+            const button = document.getElementById('passwordButton');
+            button.disabled = true;
+            setPasswordMessage('');
+            try {
+                const user = loadAppData().users[userId];
+                if (link) {
+                    if (next === current && await passwordMatches(user, next)) throw new Error('That is already your password. Pick a different one.');
+                    try {
+                        await HoardCloud.changePassword(userId, current, next);
+                    } catch (err) {
+                        if (/don't match an online account/.test(err.message)) throw new Error('The current password isn\'t right. Type the one for your online account.');
+                        throw err;
+                    }
+                } else if (!await passwordMatches(user, current)) {
+                    throw new Error('The current password isn\'t right.');
+                } else if (next === current) {
+                    throw new Error('That is already your password. Pick a different one.');
+                }
+                await setLocalPassword(userId, next);
+                if (activeUser?.id !== userId) return;
+                resetPasswordForm();
+                setPasswordMessage(link ? 'Password changed. Use the new one on all your devices.' : 'Password changed.', 'ok');
+            } catch (err) {
+                setPasswordMessage(err.message || String(err));
+            } finally {
+                button.disabled = false;
+            }
         }
 
         function closeSettings() { showHomeView('home'); }
@@ -1101,6 +1206,13 @@
             const msg = document.getElementById('settingsMessage');
             msg.textContent = 'Profile saved.';
             msg.classList.remove('hidden');
+            // The online account keeps the same name: friends see it, and it's what you sign in with.
+            if (user.displayName && HoardCloud.getLink(activeUser.id)?.refreshToken) {
+                const name = user.displayName;
+                HoardCloud.setOnlineName(activeUser.id, name)
+                    .then(() => { cloudState.name = name; if (homeView === 'account' && !cloudState.busy) renderCloud(); })
+                    .catch(() => { msg.textContent = 'Profile saved on this PC, but your online account still has the old name. Click Save profile again when you\'re online.'; });
+            }
         }
 
         function openAdmin() {
@@ -1291,11 +1403,12 @@
                 activeUser = { id: activeUser.id, ...loadAppData().users[activeUser.id] };
                 renderOverview();
             }
+            renderPasswordNote();
             updateCloudDot();
             // The table reads every collection from online, so the every-minute checks only redo it when something changed.
             const d = event.detail;
             const news = !d.auto || !cloudState.online || d.error || (d.uploaded || []).length || (d.downloaded || []).length || (d.conflicts || []).length;
-            const typing = document.getElementById('cloudContent').contains(document.activeElement) && document.activeElement.matches('input[type=email], input[type=password], input:not([type])');
+            const typing = document.getElementById('cloudContent').contains(document.activeElement) && document.activeElement.matches('input:not([type=checkbox])');
             if (homeView === 'account' && news && !typing && !cloudState.busy && !cloudState.confirm) refreshCloud(true);
         });
 
@@ -1339,6 +1452,7 @@
             try {
                 cloudState.online = await HoardCloud.listOnline(activeUser.id);
                 cloudState.shares = await HoardCloud.listMyShares(activeUser.id);
+                if (!cloudState.name) cloudState.name = await HoardCloud.onlineName(activeUser.id);
                 if (!quiet) setCloudMessage('');
             } catch (err) {
                 cloudState.online = null;
@@ -1362,18 +1476,18 @@
                             <h4 class="font-bold">Create online account</h4>
                             <input id="cloudUpName" required placeholder="Display name" value="${escapeHtml(activeUser.displayName || '')}" class="${field}">
                             <input id="cloudUpEmail" required type="email" placeholder="Email" value="${escapeHtml(link?.email || activeUser.email || '')}" class="${field}">
-                            <input id="cloudUpPassword" required type="password" minlength="6" placeholder="New password (min 6)" class="${field}">
+                            <div class="relative"><input id="cloudUpPassword" required type="password" minlength="6" autocomplete="new-password" placeholder="New password (min 6)" class="${field} pr-16" /><button type="button" data-show-password class="absolute inset-y-0 right-0 px-3 text-sm font-semibold text-cyan-300 hover:text-cyan-200">Show</button></div>
                             <button ${disabled} class="w-full py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 font-semibold disabled:opacity-50">Create online account</button>
                         </form>
                         <form onsubmit="cloudSignIn(event)" class="bg-slate-800/50 border border-slate-700 rounded-xl p-4 space-y-3">
                             <h4 class="font-bold">Sign in</h4>
                             <p class="text-xs text-slate-400">Already made an online account (on this or another PC)?</p>
-                            <input id="cloudInEmail" required type="email" placeholder="Email" value="${escapeHtml(link?.email || activeUser.email || '')}" class="${field}">
-                            <input id="cloudInPassword" required type="password" placeholder="Password" class="${field}">
+                            <input id="cloudInEmail" required autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Display name or email" value="${escapeHtml(link?.email || activeUser.email || '')}" class="${field}">
+                            <div class="relative"><input id="cloudInPassword" required type="password" autocomplete="current-password" placeholder="Password" class="${field} pr-16" /><button type="button" data-show-password class="absolute inset-y-0 right-0 px-3 text-sm font-semibold text-cyan-300 hover:text-cyan-200">Show</button></div>
                             <button ${disabled} class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 font-semibold disabled:opacity-50">Sign in</button>
                         </form>
                     </div>
-                    <p class="text-xs text-slate-500 mt-4">The online password is separate from your profile password on this computer. It is kept (scrambled) by the online service, not by Hoard.</p>`;
+                    <p class="text-xs text-slate-500 mt-4">The password you use here also becomes the password of your profile on this PC, so there is only one to remember.</p>`;
                 updateCloudDot();
                 return;
             }
@@ -1439,7 +1553,10 @@
 
             box.innerHTML = `
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-                    <p class="text-sm">Signed in online as <b>${escapeHtml(link.email)}</b>${link.lastUpload ? `<span class="text-slate-400"> · last upload ${escapeHtml(when(link.lastUpload))}</span>` : ''}</p>
+                    <div class="min-w-0">
+                    <p class="text-sm">Signed in online as <b>${escapeHtml(link.email)}</b>${cloudState.name ? `, name <b>${escapeHtml(cloudState.name)}</b>` : ''}${link.lastUpload ? `<span class="text-slate-400"> · last upload ${escapeHtml(when(link.lastUpload))}</span>` : ''}</p>
+                    <p class="text-xs text-slate-400 mt-1">On another phone or PC, sign in with ${cloudState.name ? 'either one' : 'your email'} and your password.</p>
+                    </div>
                     <div class="flex gap-2">
                         <button ${disabled} onclick="cloudSyncNow()" class="px-3 py-1.5 text-xs rounded-lg bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50">Sync now</button>
                         <button ${disabled} onclick="cloudSignOut()" class="px-3 py-1.5 text-xs rounded-lg bg-rose-800 hover:bg-rose-700 disabled:opacity-50">Sign out online</button>
@@ -1569,6 +1686,8 @@
             const password = document.getElementById('cloudUpPassword').value;
             cloudRun(async () => {
                 cloudLinkSession(await HoardCloud.signUp(email, password, name));
+                await setLocalPassword(activeUser.id, password);
+                cloudState.name = name;
                 setCloudMessage('Online account created. Next, upload your collections.', 'ok');
                 cloudState.online = await HoardCloud.listOnline(activeUser.id);
                 cloudState.shares = await HoardCloud.listMyShares(activeUser.id);
@@ -1580,8 +1699,10 @@
             const email = document.getElementById('cloudInEmail').value.trim();
             const password = document.getElementById('cloudInPassword').value;
             cloudRun(async () => {
-                cloudLinkSession(await HoardCloud.signIn(email, password));
-                setCloudMessage('Signed in online.', 'ok');
+                cloudLinkSession(await HoardCloud.signInAs(email, password));
+                await setLocalPassword(activeUser.id, password);
+                cloudState.name = await HoardCloud.onlineName(activeUser.id);
+                setCloudMessage('Signed in online. The same password opens your profile on this PC.', 'ok');
                 cloudState.online = await HoardCloud.listOnline(activeUser.id);
                 cloudState.shares = await HoardCloud.listMyShares(activeUser.id);
             });
