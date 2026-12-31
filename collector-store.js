@@ -11,7 +11,7 @@
 //         collections: {
 //           'card-vault':  { counts: { [cardId]: { standard, foil } }, meta: { [cardId]: { name, set, rarity } } },
 //                            (+ hiddenGames: [gameId], the Card Vault games this user turned off)
-//           'lego':        { collection: { [setId]: { quantity, built, boxed, paid: [price or null per copy] } }, wishlist: { [setId]: true }, meta: { [setId]: { name, theme } } },
+//           'lego':        { collection: { [setId]: { quantity, built, boxed, paid: [price or null per copy] } }, wishlist: { [setId]: true }, meta: { [setId]: { name, theme } }, tileSize, phonePerRow, filtersClosed },
 //           'blokees':     { collection: { [figureId]: count }, wishlist: { [figureId]: true }, meta: {...},
 //                            custom: [figure], edits: { [figureId]: {...fields} }, deleted: [figureId] },
 //           'book-worm':   { books: [], collections: {}, wishlist: [] },   (single comic issues are books with kind: 'comic', see
