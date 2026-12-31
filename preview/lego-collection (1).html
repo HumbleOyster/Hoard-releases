@@ -38,6 +38,7 @@
 
     <script src="hoard-cloud.js"></script>
     <script src="rebrickable.js"></script>
+    <script src="lego-cutout.js"></script>
     <script src="user-guide.js"></script>
     <script src="phone.js"></script>
     <script>CollectorStore.guardCollection('lego');</script>
@@ -407,7 +408,7 @@
             </div>` : '';
         function imgTag(src, alt, cls) {
             if (!src) return `<div class="${cls} flex items-center justify-center text-5xl">🧱</div>`;
-            return `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" class="${cls} object-contain"
+            return `<img ${LegoCutout.attrs(src, `${cls} object-contain`)} alt="${esc(alt)}"
                         onerror="this.outerHTML='<div class=&quot;${cls} flex items-center justify-center text-5xl&quot;>🧱</div>'">`;
         }
 
@@ -421,7 +422,7 @@
             const id = esc(s.id);
             return `
                 <div class="bg-slate-800/30 rounded-xl border ${wish ? 'border-pink-500/30' : owned ? 'border-red-500/40' : 'border-slate-700/50'} overflow-hidden flex flex-col">
-                    <div class="relative bg-white">
+                    <div class="relative bg-gradient-to-b from-slate-600/60 to-slate-700/40">
                         ${imgTag(s.img, s.name, 'w-full h-44 p-2')}
                         <div class="absolute top-2 left-2 px-2 py-0.5 rounded bg-slate-900/80 text-xs text-slate-200">#${id}</div>
                         <div class="absolute top-2 right-2 flex items-center gap-1">
@@ -513,6 +514,7 @@
                 <ul><li><b>Add to Collection</b> on a wish list set moves it into My Collection and off the wish list. Click the heart again to drop it.</li></ul>` },
             tiles: { title: 'Set tiles (every page)', html: `
                 <ul>
+                    <li>Pictures are shown without their white background (old box pictures, minifigure photos on a grey backdrop, and pictures Hoard can't read stay as they are).</li>
                     <li>Each tile shows the set's picture, number, theme and sub-theme, year, pieces, and minifigures.</li>
                     <li><b>Add to Collection</b> adds a copy. Once you own it, <b>−</b> and <b>+</b> change how many copies you have, and the tile shows how many are 📦 boxed and 🔧 built.</li>
                     <li><b>What I paid</b> takes the price of each copy you own (for example 219.99) and saves it when you leave the box; clear it to take the price out. Type 0 for a gift. <b>−</b> takes away a copy with no price first, and asks before it removes one with a price.</li>
@@ -651,7 +653,7 @@
                                 <div data-id="${esc(t.id)}" onclick="go('sets', { selectedTheme: this.dataset.id, setsSearchQuery: '', setsSubtheme: 'all', filterOwned: 'all' })"
                                      class="cursor-pointer bg-slate-800/30 rounded-xl border border-slate-700/50 overflow-hidden hover:scale-[1.03] hover:border-red-500/50 transition-transform flex flex-col">
                                     <div class="relative h-36 bg-gradient-to-br ${t.color}">
-                                        ${t.img ? `<img src="${esc(t.img)}" alt="" loading="lazy" class="absolute inset-0 w-full h-full object-contain p-2 bg-white/90" onerror="this.remove()">` : ''}
+                                        ${t.img ? `<img ${LegoCutout.attrs(t.img, 'absolute inset-0 w-full h-full object-contain p-2')} alt="" onerror="this.remove()">` : ''}
                                         <div class="absolute bottom-2 left-2 w-10 h-10 rounded-full bg-slate-900/80 flex items-center justify-center text-2xl">${t.icon}</div>
                                         ${current ? '<span class="absolute top-2 right-2 px-2 py-0.5 rounded bg-green-600 text-white text-xs font-semibold">Current</span>' : ''}
                                     </div>
@@ -801,7 +803,7 @@
                             const sets = [...f.sets.values()];
                             return `
                             <div class="bg-slate-800/30 rounded-xl border border-slate-700/50 overflow-hidden hover:border-amber-500/50 transition-colors">
-                                <div class="relative bg-white">
+                                <div class="relative bg-gradient-to-b from-slate-600/60 to-slate-700/40">
                                     ${f.img ? imgTag(f.img, f.name, 'w-full h-40 p-2') : `<div class="w-full h-40 flex items-center justify-center text-6xl bg-gradient-to-br ${themeOf(sets[0]).color}">👤</div>`}
                                     ${f.count > 1 ? `<span class="absolute top-2 right-2 px-2 py-0.5 bg-amber-500 text-slate-900 text-xs font-bold rounded">×${f.count}</span>` : ''}
                                 </div>

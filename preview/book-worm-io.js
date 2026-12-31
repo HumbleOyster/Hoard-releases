@@ -1,7 +1,7 @@
 // Book Worm import and export (window.BookWormIO).
 //
 // Export writes one CSV file that opens in Excel or Google Sheets and holds everything:
-// library and wish list books, tags, collections and loans. Import reads that file back,
+// library and wish list books, tags, collections, loans, and whether a book was read with your notes. Import reads that file back,
 // a simple CSV made elsewhere (title, author, isbn, series, tags ... any order, extra
 // columns ignored), or the older tab-separated "[LIBRARY]" .xls export.
 //
@@ -125,7 +125,18 @@
         issue: ['issue', 'issue number', 'issue #', 'issue no'],
         variant: ['variant', 'cover variant', 'variant description'],
         store: ['store', 'shop'],
+        read: ['read', 'have read'],
+        readOn: ['read on', 'date read', 'finished on', 'date finished'],
+        notes: ['notes', 'my notes', 'note', 'private notes'],
     };
+
+    // A date as 2026-12-31. Excel rewrites it its own way (12/31/2026) and Goodreads uses 2026/12/31. '' if it isn't one.
+    function cleanDate(raw) {
+        const s = unwrapExcelText(raw);
+        const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/), us = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        const [y, m, d] = iso ? iso.slice(1) : us ? [us[3], us[1], us[2]] : [];
+        return y && +m >= 1 && +m <= 12 && +d >= 1 && +d <= 31 ? `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}` : '';
+    }
 
     function mapHeader(headerRow) {
         const lower = headerRow.map(h => h.trim().toLowerCase());
@@ -202,6 +213,9 @@
             if (loanedTo || ['1', 'yes', 'y', 'true'].includes(loanedRaw)) {
                 book.loaned = { status: true, type: 'external', name: loanedTo, userId: '' };
             }
+            const readOn = cleanDate(get(r, 'readOn')), notes = get(r, 'notes');
+            if (readOn || ['1', 'yes', 'y', 'true'].includes(get(r, 'read').toLowerCase())) Object.assign(book, { read: true, readOn });
+            if (notes) book.notes = notes;
             // A comic issue: Hoard's own export says so; other comic lists have an issue number and no ISBN.
             const issue = unwrapExcelText(get(r, 'issue')).replace(/^#\s*/, '');
             if (/^comic/i.test(get(r, 'type')) || (issue && !book.isbn)) {
@@ -311,7 +325,7 @@
 
     // ---- Export ----------------------------------------------------------------------------
 
-    const EXPORT_HEADER = ['title', 'author', 'isbn', 'series', 'tags', 'list', 'collections', 'loaned', 'loaned to', 'id', 'cover', 'type', 'issue', 'variant', 'store'];
+    const EXPORT_HEADER = ['title', 'author', 'isbn', 'series', 'tags', 'list', 'collections', 'loaned', 'loaned to', 'id', 'cover', 'type', 'issue', 'variant', 'store', 'read', 'read on', 'notes'];
 
     function toCsv(data) {
         const colNames = id => Object.values(data.collections || {})
@@ -323,6 +337,7 @@
             b.id, (b.coverId || b.coverUrl) ? `${b.coverId || ''}||${b.coverUrl || ''}` : '',
             // As text, or Excel turns issue 1/2 into a date.
             ...(isComic(b) ? ['Comic issue', /^\d+$/.test(b.issue) && !/^0\d/.test(b.issue) ? b.issue : excelText(b.issue), b.variant || '', b.store || ''] : ['', '', '', '']),
+            b.read ? 'yes' : '', b.read ? b.readOn || '' : '', b.notes || '',
         ];
         const lines = [EXPORT_HEADER]
             .concat((data.books || []).map(b => row(b, 'Library')))
@@ -483,7 +498,107 @@
         };
     }
 
-    const api = { isComic, displayTitle, comicDetail, sameComic, isbn13, lookupIsbn, shopTitle, findSaved, parseCsv, cleanIsbn, guessSeries, readImport, mergeImport, toCsv, needsCover, findCover };
+    // ---- Finding a searched book among the saved ones ------------------------------------------
+
+    const plainText = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+    // Returns find(book) → { list: 'books' | 'wishlist', id } of the saved book with the same ISBN, or the same title and
+    // author; null when it isn't saved. Built once for a whole page of books. The library goes before the wish list.
+    function savedIndex(data) {
+        const byIsbn = new Map(), byName = new Map();
+        const name = b => `${plainText(b.title)}::${plainText(b.author)}`;
+        ['wishlist', 'books'].forEach(list => (data[list] || []).forEach(b => {
+            if (isComic(b)) return;
+            const at = { list, id: b.id }, isbn = isbn13(b.isbn);
+            if (isbn) byIsbn.set(isbn, at);
+            byName.set(name(b), at);
+        }));
+        return book => {
+            const hits = [byIsbn.get(isbn13(book.isbn) || 'none'), byName.get(name(book))].filter(Boolean);
+            return hits.find(h => h.list === 'books') || hits[0] || null;
+        };
+    }
+
+    // ---- Top 10 lists and book details (Open Library) ------------------------------------------
+
+    // The most published books of a subject. Open Library names some by their original title in another alphabet; those get
+    // the name and cover of an English edition.
+    async function topBooks(subject, fetchFn) {
+        const works = (await getJson(`https://openlibrary.org/subjects/${subject}.json?limit=10`, fetchFn)).works || [];
+        const books = works.slice(0, 10).map(w => ({ title: w.title || 'Unknown title', author: w.authors?.[0]?.name || 'Unknown author', coverId: w.cover_id ? String(w.cover_id) : null, work: w.key }));
+        const foreign = s => /\p{L}/u.test(s) && !/\p{Script=Latin}/u.test(s);
+        const odd = books.filter(b => foreign(b.title) || foreign(b.author));
+        if (odd.length) {
+            try {
+                const docs = (await getJson(`https://openlibrary.org/search.json?${new URLSearchParams({
+                    q: odd.map(b => `key:"${b.work}"`).join(' OR '), lang: 'en', limit: '10',
+                    fields: 'key,author_alternative_name,editions,editions.title,editions.language,editions.cover_i' })}`, fetchFn)).docs || [];
+                odd.forEach(b => {
+                    const doc = docs.find(d => d.key === b.work), english = doc?.editions?.docs?.[0];
+                    if (foreign(b.title) && english?.title && english.language?.includes('eng')) {
+                        b.title = english.title;
+                        if (english.cover_i) b.coverId = String(english.cover_i);
+                    }
+                    if (foreign(b.author)) b.author = (doc?.author_alternative_name || []).find(n => /^[A-Z][\p{Script=Latin}.' -]+$/u.test(n) && n.length < 40) || b.author;
+                });
+            } catch { /* the original names stay */ }
+        }
+        return books;
+    }
+
+    // Open Library's descriptions are Markdown, often with links and a list of other editions under a line.
+    function plainAbout(raw) {
+        return String(raw?.value ?? raw ?? '').replace(/\r/g, '')
+            .split(/\n\s*(?:-{3,}|\*{3,}|_{3,})/)[0]
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/^\s*\[[^\]]+\]:\s*\S+.*$/gm, '')
+            .replace(/\(?\[(?:source|\d+)\](?:\[\d+\]|\([^)]*\))\)?/gi, '')
+            .replace(/\[([^\]]+)\](?:\([^)]*\)|\[\d+\])/g, '$1')
+            .replace(/\\\[\d+\\\]/g, '').replace(/\\([[\]*_()])/g, '$1')
+            .replace(/(\*\*|__)(.+?)\1/g, '$2').replace(/(^|[\s(])[*_]([^*_\n]+)[*_]/g, '$1$2')
+            .replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    }
+
+    // More about a book: { year, pages, rating, ratings, about }. Asks Open Library by its work (books from a Top 10 list or a
+    // search), then ISBN, then title and author; Google Books when there's no description. null when neither knows the book.
+    // Throws when Open Library couldn't be reached and Google Books didn't help.
+    async function lookupDetails(book, fetchFn) {
+        const isbn = isbn13(book.isbn);
+        const author = /^unknown/i.test(book.author || '') ? '' : String(book.author || '').trim();
+        const fields = 'key,title,first_publish_year,number_of_pages_median,ratings_average,ratings_count';
+        const ask = async params => (await getJson(`https://openlibrary.org/search.json?${new URLSearchParams({ ...params, limit: '5', fields })}`, fetchFn)).docs || [];
+        // "Dungeon Crawler Carl: A Novel (Book 1)" and "Dungeon Crawler Carl" are the same book to Open Library.
+        const short = s => plainText(String(s || '').split(/[:(]/)[0]);
+        let doc = null, failed = null, about = '';
+        try {
+            if (book.work) doc = (await ask({ q: `key:"${book.work}"` }))[0];
+            if (!doc && isbn) doc = (await ask({ isbn }))[0];
+            if (!doc && short(book.title)) {
+                const docs = await ask({ title: String(book.title).split(/[:(]/)[0].trim(), ...(author ? { author } : {}) });
+                doc = docs.find(d => plainText(d.title) === plainText(book.title)) || docs.find(d => short(d.title) === short(book.title));
+            }
+            if (doc) about = plainAbout((await getJson(`https://openlibrary.org${doc.key}.json`, fetchFn)).description);
+        } catch (err) { failed = err; }
+        let info = null;
+        if (!about) {
+            try {
+                const q = isbn ? `isbn:${isbn}` : `intitle:"${String(book.title).replace(/"/g, ' ')}"${author ? ` inauthor:"${author}"` : ''}`;
+                info = (await getJson(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=1`, fetchFn)).items?.[0]?.volumeInfo;
+                if (info && !isbn && short(info.title) !== short(book.title)) info = null;
+                about = plainAbout(info?.description);
+            } catch { /* Google often refuses requests */ }
+        }
+        if (!doc && !info) { if (failed) throw failed; return null; }
+        return {
+            year: doc?.first_publish_year || Number(String(info?.publishedDate || '').slice(0, 4)) || null,
+            pages: doc?.number_of_pages_median || info?.pageCount || null,
+            rating: doc?.ratings_count ? doc.ratings_average : null,
+            ratings: doc?.ratings_count || 0,
+            about,
+        };
+    }
+
+    const api = { savedIndex, topBooks, lookupDetails, plainAbout, isComic, displayTitle, comicDetail, sameComic, isbn13, lookupIsbn, shopTitle, findSaved, parseCsv, cleanIsbn, guessSeries, readImport, mergeImport, toCsv, needsCover, findCover };
     if (typeof window !== 'undefined') window.BookWormIO = api;
     if (typeof module !== 'undefined') module.exports = api;
 })();
