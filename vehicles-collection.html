@@ -75,9 +75,11 @@
 <script>
 // Saved per user in the shared store (collector-store.js) under 'vehicles':
 //   { vehicles: [vehicle], closedShelves: ['road', 'mow', ...] }   // closedShelves = My Vehicles groups the user closed
-//   vehicle = { id, added, type, year, make, model, trim, nickname, color, vin, plate, plateState, regRenews, insurance,
+//   vehicle = { id, added, type, fuelType: ''|'gas'|'diesel', year, make, model, trim, nickname, color, vin, plate, plateState, regRenews, insurance,
 //               meter, unit: 'miles'|'km'|'hours'|'none', purchased, place, paid, notes,
 //               photos: [file], specs: { [specKey]: text }, extraSpecs: [{ id, label, value }],
+//               specLines: { [specKey]: true|false },   // lines the user added (true) or took off (false), against the defaults
+//               specOrder: [specKey or extraSpecs id],   // the order they were dragged into; empty = the usual order
 //               maintenance: [{ id, date, meter, kind, title, doneBy, parts, cost, notes, nextDate, nextMeter, receipts: [file] }],
 //               mods: [{ id, date, meter, title, brand, partNo, place, cost, doneBy, notes, receipts: [file] }] }
 //   file = { id, name, type: 'image'|'pdf', added }
@@ -101,7 +103,7 @@ loadData();
 // Not while something is half typed: an open record, the Add form, a new line under Parts & Specs, or a box being edited.
 const isSearch = el => el.matches('input[oninput]');   // search boxes: what's typed is kept in `state`, so a redraw is fine
 function halfTyped() {
-  if (state.rec) return true;
+  if (state.rec || state.drag) return true;
   if ([...document.querySelectorAll('#page form input:not([type=radio])')].some(i => i.value.trim())) return true;
   const el = document.activeElement;
   return !!el && el.matches('#page input, #page textarea') && !isSearch(el) && (document.hasFocus() || el.value !== el.defaultValue);
@@ -129,8 +131,9 @@ function syncIfWaiting() {
 }
 
 function fixVehicle(v) {
-  ['photos', 'extraSpecs', 'maintenance', 'mods'].forEach(k => { if (!Array.isArray(v[k])) v[k] = []; });
+  ['photos', 'extraSpecs', 'specOrder', 'maintenance', 'mods'].forEach(k => { if (!Array.isArray(v[k])) v[k] = []; });
   if (!v.specs || typeof v.specs !== 'object' || Array.isArray(v.specs)) v.specs = {};
+  if (!v.specLines || typeof v.specLines !== 'object' || Array.isArray(v.specLines)) v.specLines = {};
   v.maintenance.forEach(r => { if (!Array.isArray(r.receipts)) r.receipts = []; });
   v.mods.forEach(r => { if (!Array.isArray(r.receipts)) r.receipts = []; });
   return v;
@@ -156,36 +159,78 @@ const SHELVES = [['road', 'Cars & trucks'], ['off', 'ATVs & UTVs'], ['mow', 'Mow
 const UNITS = [['miles', 'Miles'], ['km', 'Kilometers'], ['hours', 'Hours'], ['none', 'No meter']];
 const UNIT_SHORT = { miles: 'mi', km: 'km', hours: 'hrs', none: '' };
 
-// Parts & specs: [key, label, hint, the kinds it shows for ('all' or a list)]. A filled-in line always shows.
+const FUELS = [['', 'Not set'], ['gas', 'Gas'], ['diesel', 'Diesel']];
+function fuelLabel(v) { return v.fuelType ? FUELS.find(f => f[0] === v.fuelType)?.[1] || '' : ''; }
+
+// Parts & specs: [key, label, hint, the kinds that get it by default, fuel]. fuel 'diesel' = only diesels get it by default,
+// 'gas' = everything that isn't a diesel (so also when no fuel type is picked). Kinds [] = only in the full list.
+// A filled-in line always shows. Never reuse or rename a key: saved values hang on it. Names only, no values: the right oil
+// or part depends on the exact year and engine.
 const ROAD = ['car', 'truck', 'suv'];
-const SPECS = [
-  ['oil', 'Engine oil', 'e.g. 5W-30 full synthetic', 'all'],
-  ['oilQty', 'Oil capacity', 'e.g. 6 qt with filter', 'all'],
-  ['oilFilter', 'Oil filter', 'e.g. Motorcraft FL-500S', 'all'],
-  ['airFilter', 'Air filter', 'part number', 'all'],
-  ['fuelFilter', 'Fuel filter', 'part number', 'all'],
-  ['cabinFilter', 'Cabin air filter', 'part number', [...ROAD, 'utv', 'tractor', 'heavy']],
-  ['plugs', 'Spark plugs', 'e.g. NGK BKR5E, gap .032"', 'all'],
-  ['fuel', 'Fuel', 'e.g. 87 octane, diesel, 50:1 mix', 'all'],
-  ['tires', 'Tire size', 'e.g. 275/65R18', 'all'],
-  ['tiresRear', 'Rear tire size (if different)', 'e.g. 25x10-12', ['motorcycle', 'atv', 'utv', 'mower', 'tractor', 'heavy']],
-  ['tirePsi', 'Tire pressure', 'e.g. 35 psi front / 38 rear', 'all'],
-  ['battery', 'Battery', 'e.g. Group 65, 750 CCA', 'all'],
-  ['wipers', 'Wiper blades', 'e.g. 22" driver, 20" passenger', [...ROAD, 'utv', 'tractor', 'heavy']],
-  ['bulbs', 'Headlight bulbs', 'e.g. H11 low, 9005 high', [...ROAD, 'motorcycle', 'atv', 'utv']],
-  ['trans', 'Transmission fluid', 'e.g. Mercon LV, 13 qt', 'all'],
-  ['gearOil', 'Gear oil / differentials', 'e.g. 75W-90 front and rear', ['truck', 'suv', 'atv', 'utv', 'tractor', 'heavy', 'boat']],
-  ['coolant', 'Coolant', 'e.g. Motorcraft Orange', 'all'],
-  ['brake', 'Brake fluid', 'e.g. DOT 3', [...ROAD, 'motorcycle', 'atv', 'utv', 'trailer']],
-  ['hydraulic', 'Hydraulic fluid', 'e.g. John Deere Hy-Gard', ['utv', 'mower', 'tractor', 'heavy']],
-  ['hydFilter', 'Hydraulic filter', 'part number', ['mower', 'tractor', 'heavy']],
-  ['blades', 'Mower blades', 'part number, how many', ['mower', 'tractor']],
-  ['deckBelt', 'Deck belt', 'part number', ['mower', 'tractor']],
-  ['driveBelt', 'Drive belt', 'part number', ['mower', 'atv', 'utv', 'other']],
-  ['grease', 'Grease', 'e.g. lithium EP2, every 10 hours', ['utv', 'mower', 'tractor', 'heavy', 'trailer']],
-  ['bearings', 'Wheel bearings', 'part number', ['trailer', 'boat']],
-  ['hitch', 'Hitch / ball size', 'e.g. 2 5/16" ball, 7-pin plug', ['truck', 'suv', 'trailer', 'tractor', 'utv']]
+const ENGINE = TYPES.map(t => t.key).filter(k => k !== 'trailer');
+const WHEELS = TYPES.map(t => t.key).filter(k => k !== 'boat');
+const SPEC_GROUPS = [
+  ['Engine', [
+    ['engine', 'Engine', 'e.g. 5.0L V8', ENGINE],
+    ['oil', 'Engine oil', 'e.g. weight and brand', ENGINE],
+    ['oilQty', 'Oil capacity', 'e.g. 6 qt with filter', ENGINE],
+    ['plugs', 'Spark plugs', 'e.g. NGK BKR5E, gap .032"', ENGINE, 'gas'],
+    ['glowPlugs', 'Glow plugs', 'part number', ENGINE, 'diesel'],
+    ['def', 'DEF (diesel exhaust fluid)', 'e.g. tank size', [...ROAD, 'tractor', 'heavy'], 'diesel'],
+    ['fuel', 'Fuel grade / mix', 'e.g. 87 octane, 50:1 mix', []],
+    ['fuelAdditive', 'Fuel additive', 'e.g. anti-gel, stabilizer', []],
+    ['coils', 'Ignition coils / wires', 'part number', []],
+    ['thermostat', 'Thermostat', 'part number', []]
+  ]],
+  ['Filters', [
+    ['oilFilter', 'Oil filter', 'e.g. Motorcraft FL-500S', ENGINE],
+    ['airFilter', 'Air filter', 'part number', ENGINE],
+    ['fuelFilter', 'Fuel filter', 'part number', ENGINE],
+    ['waterSep', 'Fuel/water separator', 'part number', ENGINE, 'diesel'],
+    ['ccvFilter', 'Crankcase vent filter', 'part number', []],
+    ['cabinFilter', 'Cabin air filter', 'part number', [...ROAD, 'utv', 'tractor', 'heavy']],
+    ['transFilter', 'Transmission filter', 'part number', []],
+    ['hydFilter', 'Hydraulic filter', 'part number', ['mower', 'tractor', 'heavy']]
+  ]],
+  ['Fluids and grease', [
+    ['trans', 'Transmission fluid', 'e.g. Mercon LV, 13 qt', ENGINE.filter(k => k !== 'boat')],
+    ['transferCase', 'Transfer case fluid', 'type and amount', []],
+    ['gearOil', 'Gear oil / differentials', 'e.g. 75W-90 front and rear', ['truck', 'suv', 'atv', 'utv', 'tractor', 'heavy', 'boat']],
+    ['coolant', 'Coolant', 'e.g. Motorcraft Orange', ENGINE.filter(k => k !== 'mower')],
+    ['brake', 'Brake fluid', 'e.g. DOT 3', [...ROAD, 'motorcycle', 'atv', 'utv']],
+    ['steering', 'Power steering fluid', 'type', []],
+    ['hydraulic', 'Hydraulic fluid', 'e.g. John Deere Hy-Gard', ['utv', 'mower', 'tractor', 'heavy']],
+    ['forkOil', 'Fork oil', 'weight and amount', []],
+    ['refrigerant', 'A/C refrigerant', 'type and amount', []],
+    ['grease', 'Grease', 'e.g. lithium EP2, every 10 hours', ['utv', 'mower', 'tractor', 'heavy', 'trailer']]
+  ]],
+  ['Tires, wheels and brakes', [
+    ['tires', 'Tire size', 'e.g. 275/65R18', WHEELS],
+    ['tiresRear', 'Rear tire size (if different)', 'e.g. 25x10-12', ['motorcycle', 'atv', 'utv', 'mower', 'tractor', 'heavy']],
+    ['tirePsi', 'Tire pressure', 'e.g. 35 psi front / 38 rear', WHEELS],
+    ['lugTorque', 'Lug nut size / torque', 'from the owner\'s manual', []],
+    ['pads', 'Brake pads / shoes', 'part number, front and rear', []],
+    ['rotors', 'Brake rotors / drums', 'part number, front and rear', []],
+    ['bearings', 'Wheel bearings', 'part number', ['trailer', 'boat']]
+  ]],
+  ['Electrical and wipers', [
+    ['battery', 'Battery', 'e.g. Group 65, 750 CCA', ENGINE],
+    ['bulbs', 'Headlight bulbs', 'e.g. H11 low, 9005 high', [...ROAD, 'motorcycle', 'atv', 'utv']],
+    ['lights', 'Tail / marker lights', 'part number', ['trailer']],
+    ['wipers', 'Wiper blades', 'e.g. 22" driver, 20" passenger', [...ROAD, 'utv', 'tractor', 'heavy']]
+  ]],
+  ['Belts, blades and hitch', [
+    ['serpentine', 'Serpentine belt', 'part number', ROAD],
+    ['timingBelt', 'Timing belt / chain', 'part number, when due', []],
+    ['driveBelt', 'Drive belt', 'part number', ['mower', 'atv', 'utv', 'other']],
+    ['deckBelt', 'Deck belt', 'part number', ['mower', 'tractor']],
+    ['blades', 'Mower blades', 'part number, how many', ['mower', 'tractor']],
+    ['chain', 'Chain and sprockets', 'e.g. 520, 114 links', ['motorcycle']],
+    ['prop', 'Propeller / impeller', 'size, part number', ['boat']],
+    ['hitch', 'Hitch / ball size', 'e.g. 2 5/16" ball, 7-pin plug', ['truck', 'suv', 'trailer', 'tractor', 'utv']]
+  ]]
 ];
+const SPECS = SPEC_GROUPS.flatMap(g => g[1]);
 
 const MAINT_KINDS = ['Oil change', 'Tire rotation', 'New tires', 'Brakes', 'Air filter', 'Fuel filter', 'Cabin air filter', 'Spark plugs', 'Battery',
   'Transmission service', 'Coolant', 'Hydraulic service', 'Grease / lube', 'Belts', 'Blades sharpened or replaced', 'Inspection', 'Registration',
@@ -194,7 +239,8 @@ const MAINT_KINDS = ['Oil change', 'Tire rotation', 'New tires', 'Brakes', 'Air 
 const state = {
   view: 'list', vid: null, tab: 'overview',
   listQ: '', logQ: '', logVid: '', logKind: '', modsQ: '', modsVid: '',
-  allSpecs: false,
+  specList: false,    // Parts & Specs: is Add from full list open?
+  drag: null,         // the Parts & Specs line being dragged (startSpecDrag)
   rec: null,          // the record being added or edited: { kind: 'maint'|'mod', vid, id, draft, addedFiles, removedFiles }
   camera: null        // { to: 'receipt' } or { to: 'photo', vid }
 };
@@ -233,7 +279,7 @@ function fmtMeter(n, v) {
   return x == null ? String(n) : `${x.toLocaleString()} ${UNIT_SHORT[unitOf(v)]}`;
 }
 function vText(v) {
-  return [vName(v), vSub(v), typeOf(v).label, v.color, v.vin, v.plate, v.plateState, v.notes, v.place, ...Object.values(v.specs), ...v.extraSpecs.map(s => `${s.label} ${s.value}`)].join(' ').toLowerCase();
+  return [vName(v), vSub(v), typeOf(v).label, fuelLabel(v), v.color, v.vin, v.plate, v.plateState, v.notes, v.place, ...Object.values(v.specs), ...v.extraSpecs.map(s => `${s.label} ${s.value}`)].join(' ').toLowerCase();
 }
 function sortByDate(list) { return [...list].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (num(b.meter) || 0) - (num(a.meter) || 0)); }
 function lastService(v) { return sortByDate(v.maintenance)[0] || null; }
@@ -533,6 +579,9 @@ function renderAdd() {
             <label class="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-700 bg-slate-800/60 cursor-pointer hover:border-sky-400 has-[:checked]:border-sky-400 has-[:checked]:bg-sky-900/40">
               <input type="radio" name="type" value="${t.key}" ${i === 0 ? 'checked' : ''} /> <span>${t.icon} ${esc(t.label)}</span></label>`).join('')}</div>
         </div>
+        <label class="flex flex-wrap items-center gap-2 text-sm text-slate-300 font-semibold">Fuel Type
+          <select name="fuelType" class="${INPUT} font-normal">${options(FUELS, '')}</select>
+          <span class="text-xs text-slate-500 font-normal">Picks which parts it starts with. Leave it for a trailer or anything electric.</span></label>
         <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <input name="year" inputmode="numeric" placeholder="Year (e.g. 2019)" class="${INPUT}" />
           <input name="make" placeholder="Make (e.g. Ford, Polaris, John Deere)" class="${INPUT}" />
@@ -551,7 +600,7 @@ function addVehicle(ev) {
   const f = ev.target;
   const type = f.type.value || 'car';
   const v = fixVehicle({
-    id: uid('veh'), added: today(), type,
+    id: uid('veh'), added: today(), type, fuelType: f.fuelType.value,
     year: f.year.value.trim(), make: f.make.value.trim(), model: f.model.value.trim(), nickname: f.nickname.value.trim(),
     vin: f.vin.value.trim().toUpperCase(), plate: f.plate.value.trim().toUpperCase(), meter: f.meter.value.trim(), unit: TYPE[type].unit,
     trim: '', color: '', plateState: '', regRenews: '', insurance: '', purchased: '', place: '', paid: '', notes: ''
@@ -576,7 +625,7 @@ function renderVehicle() {
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2 text-xs"><span class="px-1.5 py-0.5 rounded bg-slate-800 border border-sky-500/40 text-sky-200 font-semibold">${t.icon} ${esc(t.label)}</span>${v.plate ? `<span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-900 font-mono font-bold">${esc(v.plate)}</span>` : ''}${v.vin ? `<span class="font-mono text-slate-400">${esc(v.vin)}</span>` : ''}</div>
           <h2 class="text-3xl font-black leading-tight">${esc(vName(v))}</h2>
-          <div class="text-slate-400 text-sm">${esc([vSub(v), fmtMeter(v.meter, v)].filter(Boolean).join(' · '))}</div>
+          <div class="text-slate-400 text-sm">${esc([vSub(v), fuelLabel(v), fmtMeter(v.meter, v)].filter(Boolean).join(' · '))}</div>
         </div>
       </div>
       <div class="flex flex-wrap gap-2 border-b border-slate-800 pb-2">
@@ -588,15 +637,19 @@ function renderVehicle() {
 function setField(vid, field, value) {
   const v = vehicle(vid);
   if (!v || RO) return;
+  if (field === 'type' || field === 'fuelType') leaveOwnLines(v);
   // A new kind brings its usual meter (a mower counts hours), unless the meter was changed by hand.
   if (field === 'type' && TYPE[value] && unitOf(v) === typeOf(v).unit) v.unit = TYPE[value].unit;
   v[field] = typeof value === 'string' ? value.trim() : value;
   if (field === 'vin' || field === 'plate') v[field] = v[field].toUpperCase();
   save();
-  if (['type', 'unit', 'nickname', 'year', 'make', 'model', 'trim', 'plate', 'vin', 'meter'].includes(field)) render();
+  if (['type', 'fuelType', 'unit', 'nickname', 'year', 'make', 'model', 'trim', 'plate', 'vin', 'meter'].includes(field)) render();
 }
 function field(v, f, label, attrs = '', cls = '') {
   return `<label class="block text-xs text-slate-400 ${cls}">${label}<input ${RO ? 'disabled' : ''} ${attrs} value="${esc(v[f] || '')}" onchange="setField('${esc(v.id)}', '${f}', this.value)" class="mt-1 w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white" /></label>`;
+}
+function fuelSelect(v) {
+  return `<label class="block text-xs text-slate-400">Fuel Type<select ${RO ? 'disabled' : ''} onchange="setField('${esc(v.id)}', 'fuelType', this.value)" class="mt-1 w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white">${options(FUELS, v.fuelType || '')}</select></label>`;
 }
 function renderOverview(v) {
   const dis = RO ? 'disabled' : '';
@@ -612,7 +665,8 @@ function renderOverview(v) {
             ${field(v, 'year', 'Year', 'inputmode="numeric"')}
             ${field(v, 'make', 'Make')}
             ${field(v, 'model', 'Model')}
-            ${field(v, 'trim', 'Trim / engine', 'placeholder="e.g. XLT 5.0L V8"')}
+            ${field(v, 'trim', 'Trim', 'placeholder="e.g. XLT"')}
+            ${fuelSelect(v)}
             ${field(v, 'nickname', 'Nickname', 'placeholder="optional"')}
             ${field(v, 'color', 'Color')}
             ${field(v, 'meter', unitOf(v) === 'hours' ? 'Hours now' : unitOf(v) === 'km' ? 'Kilometers now' : unitOf(v) === 'none' ? 'Meter' : 'Miles now', `inputmode="numeric" ${unitOf(v) === 'none' ? 'disabled' : ''}`)}
@@ -675,10 +729,10 @@ function renderOverview(v) {
     </div>`;
 }
 function quickSpecs(v) {
-  const filled = SPECS.filter(([k]) => v.specs[k]).slice(0, 8);
+  const filled = specRows(v).filter(r => r.value).slice(0, 8);
   return `<section class="rounded-2xl border border-slate-700 bg-slate-900/60 p-4 text-sm">
     <div class="flex items-center justify-between mb-2"><h3 class="font-bold text-lg">Parts at a glance</h3><button onclick="setTab('specs')" class="text-sky-300 hover:text-sky-200 text-xs underline">All parts & specs</button></div>
-    ${filled.length ? `<dl class="space-y-1">${filled.map(([k, l]) => `<div class="flex gap-2"><dt class="text-slate-400 w-32 shrink-0">${esc(l)}</dt><dd class="font-semibold break-words min-w-0">${esc(v.specs[k])}</dd></div>`).join('')}</dl>` : '<p class="text-slate-500">Nothing filled in yet. Oil, filters, tire size and more go under <b>Parts & Specs</b>.</p>'}
+    ${filled.length ? `<dl class="space-y-1">${filled.map(r => `<div class="flex gap-2"><dt class="text-slate-400 w-32 shrink-0">${esc(r.label)}</dt><dd class="font-semibold break-words min-w-0">${esc(r.value)}</dd></div>`).join('')}</dl>` : '<p class="text-slate-500">Nothing filled in yet. Oil, filters, tire size and more go under <b>Parts & Specs</b>.</p>'}
   </section>`;
 }
 async function addPhotos(vid, input) {
@@ -711,62 +765,274 @@ function deleteVehicle(vid) {
   const what = [v.maintenance.length ? `${v.maintenance.length} maintenance records` : '', v.mods.length ? `${v.mods.length} mods` : '', v.photos.length ? `${v.photos.length} pictures` : ''].filter(Boolean).join(', ');
   if (!confirm(`Delete ${vName(v)}${what ? ` with its ${what} and their receipts` : ''}? This can't be undone.`)) return;
   const ids = vehicleFileIds(v);
+  leaveOwnLines(v);
   data.vehicles = data.vehicles.filter(x => x.id !== vid);
   if (save()) Files.del(ids);
   setView('list');
 }
 
 // ---- Parts & specs ----
-function specShows(v, [key, , , types]) { return state.allSpecs || types === 'all' || types.includes(v.type) || !!v.specs[key]; }
+function specDefault(v, [, , , kinds, fuel]) {
+  return kinds.includes(TYPE[v.type] ? v.type : 'other') && (!fuel || (fuel === 'diesel') === (v.fuelType === 'diesel'));
+}
+function specShows(v, s) { return !!v.specs[s[0]] || (v.specLines[s[0]] ?? specDefault(v, s)); }
+// Adds a line from the full list, or takes an empty one off. Only a choice that differs from the default is kept.
+function setSpecLine(vid, key, on) {
+  document.activeElement?.blur();   // saves a box still being typed in (a phone doesn't leave it by itself)
+  const v = vehicle(vid);
+  if (!v || RO || (!on && v.specs[key])) return;
+  if (on === specDefault(v, SPECS.find(s => s[0] === key))) delete v.specLines[key]; else v.specLines[key] = on;
+  saveAndKeepPlace();
+}
+// Keep the full list where it is on screen, so several lines can be added in a row.
+function saveAndKeepPlace() {
+  save();
+  const top = () => document.getElementById('specList')?.getBoundingClientRect().top || 0;
+  const before = top();
+  render();
+  window.scrollBy(0, top() - before);
+}
 function setSpec(vid, key, value) {
   const v = vehicle(vid);
   if (!v || RO) return;
   if (value.trim()) v.specs[key] = value.trim(); else delete v.specs[key];
   save();
 }
+
+// ---- The user's own lines (Bob's call): one added to a vehicle also shows, empty, on their other vehicles of the same kind
+// and fuel type. Nothing extra is saved for that: a vehicle's lines are its own extraSpecs plus the names in the extraSpecs of
+// the vehicles like it. A line has the same id on every vehicle, and gets its own entry on a vehicle once it's filled in there. ----
+function vehiclesLike(v) {
+  return data.vehicles.filter(o => o !== v && typeOf(o) === typeOf(v) && (o.fuelType || '') === (v.fuelType || ''));
+}
+const sameLabel = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+function ownLines(v) {
+  const list = [...v.extraSpecs];
+  vehiclesLike(v).forEach(o => o.extraSpecs.forEach(x => {
+    if (v.specLines[x.id] !== false && !list.some(y => y.id === x.id || sameLabel(y.label, x.label))) list.push({ id: x.id, label: x.label, value: '' });
+  }));
+  return list;
+}
+// This vehicle's entry for one of its own lines, made now if it only came from another vehicle.
+function ownEntry(v, sid) {
+  let x = v.extraSpecs.find(e => e.id === sid);
+  if (!x) { x = ownLines(v).find(e => e.id === sid); if (x) v.extraSpecs.push(x); }
+  return x;
+}
+// Before a vehicle's lines go away (✕, deleted, another kind or fuel): the vehicles that got them from it keep them.
+function leaveOwnLines(v, sid) {
+  vehiclesLike(v).forEach(o => v.extraSpecs.forEach(x => { if (!sid || x.id === sid) ownEntry(o, x.id); }));
+}
+// Own lines from any vehicle that this one doesn't show: offered in the full list.
+function otherOwnLines(v) {
+  const shown = ownLines(v), more = [];
+  data.vehicles.forEach(o => o.extraSpecs.forEach(x => {
+    if (![...shown, ...more].some(y => y.id === x.id || sameLabel(y.label, x.label))) more.push(x);
+  }));
+  return more;
+}
+function addOwnLine(v, line, value) {
+  delete v.specLines[line.id];
+  const x = ownEntry(v, line.id) || v.extraSpecs[v.extraSpecs.push({ id: line.id, label: line.label, value: '' }) - 1];
+  if (value) x.value = value;
+}
 function addExtraSpec(vid, form) {
   const v = vehicle(vid);
-  const label = form.label.value.trim();
-  if (!v || !label) return;
-  v.extraSpecs.push({ id: uid('sp'), label, value: form.value.value.trim() });
-  save(); render();
+  const label = form.label.value.trim(), value = form.value.value.trim();
+  if (!v || RO || !label) return;
+  const have = ownLines(v).find(x => sameLabel(x.label, label));
+  if (have?.value) { toast(`${have.label} is already in the list.`); return; }
+  addOwnLine(v, have || otherOwnLines(v).find(x => sameLabel(x.label, label)) || { id: uid('sp'), label }, value);
+  if (!save()) return;
+  render();
+  const n = vehiclesLike(v).length;
+  if (n) toast(`${label} is also on your ${plural(n, 'other vehicle', 'other vehicles')} like this one.`);
   document.querySelector('#extraSpecForm input[name=label]')?.focus();
 }
-function setExtraSpec(vid, sid, field, value) {
-  const s = vehicle(vid)?.extraSpecs.find(x => x.id === sid);
-  if (!s || RO) return;
-  s[field] = value.trim();
+function addOwnFromList(vid, sid) {
+  const v = vehicle(vid);
+  const line = v && !RO && otherOwnLines(v).find(x => x.id === sid);
+  if (!line) return;
+  addOwnLine(v, line, '');
+  saveAndKeepPlace();
+}
+function setExtraSpec(vid, sid, value) {
+  const v = vehicle(vid);
+  const x = v && !RO && ownEntry(v, sid);
+  if (!x) return;
+  x.value = value.trim();
+  save();
+}
+// A new name goes to every vehicle that has the line.
+function renameExtraSpec(vid, sid, input) {
+  const label = input.value.trim();
+  if (RO) return;
+  if (!label) { input.value = ownLines(vehicle(vid)).find(x => x.id === sid)?.label || ''; return; }
+  data.vehicles.forEach(o => o.extraSpecs.forEach(x => { if (x.id === sid) x.label = label; }));
   save();
 }
 function removeExtraSpec(vid, sid) {
+  document.activeElement?.blur();
   const v = vehicle(vid);
+  const line = v && ownLines(v).find(x => x.id === sid);
+  if (!line || RO || (line.value && !confirm(`Take ${line.label} (${line.value}) off this vehicle?`))) return;
+  leaveOwnLines(v, sid);
   v.extraSpecs = v.extraSpecs.filter(x => x.id !== sid);
+  if (data.vehicles.some(o => o.extraSpecs.some(x => x.id === sid))) v.specLines[sid] = false;
+  else v.specOrder = v.specOrder.filter(k => k !== sid);
   save(); render();
 }
-function renderSpecs(v) {
+
+// Every line's key in this vehicle's order, hidden ones too, so a line that comes back (gas / diesel) keeps its place.
+// Standard lines and the user's own share one order; anything not in specOrder yet goes last.
+function specKeys(v) {
+  const all = [...SPECS.map(s => s[0]), ...ownLines(v).map(x => x.id)];
+  const known = new Set(all);
+  return [...new Set([...v.specOrder.filter(k => known.has(k)), ...all])];
+}
+// The lines on screen, in order: { key, label, hint, value, own }
+function specRows(v) {
+  const mine = ownLines(v);
+  return specKeys(v).map(k => {
+    const own = mine.find(x => x.id === k);
+    if (own) return { key: k, label: own.label, hint: 'fill in', value: own.value, own: true };
+    const s = SPECS.find(x => x[0] === k);
+    return specShows(v, s) ? { key: k, label: s[1], hint: s[2], value: v.specs[k] || '' } : null;
+  }).filter(Boolean);
+}
+// `shown` = the keys on screen in their new order; `key` is the one that moved.
+function saveSpecOrder(vid, key, shown) {
+  const v = vehicle(vid);
+  if (!v || RO) return;
+  const keys = specKeys(v).filter(k => k !== key);
+  const i = shown.indexOf(key);
+  if (i > 0) keys.splice(keys.indexOf(shown[i - 1]) + 1, 0, key);
+  else keys.splice(Math.max(0, keys.indexOf(shown[1])), 0, key);
+  v.specOrder = keys;
+  save();
+  document.getElementById('specUsual')?.classList.remove('hidden');
+}
+function usualSpecOrder(vid) {
+  document.activeElement?.blur();
+  const v = vehicle(vid);
+  if (!v || RO) return;
+  v.specOrder = [];
+  save(); render();
+}
+
+// ---- Dragging a line by its ⠿ handle (mouse, pen or finger). While it's dragged the boxes only change their CSS order,
+// so the handle under the finger stays put in the page (phones drop the touch if it's moved); the drop puts them in place. ----
+function specCells() { return [...document.querySelectorAll('#specGrid > [data-line]')]; }
+function placeSpecCells(cells) {
+  const grid = document.getElementById('specGrid');
+  cells.forEach(c => { c.style.order = ''; grid.appendChild(c); });
+}
+function startSpecDrag(ev, vid) {
+  if (RO || state.drag || !ev.isPrimary || ev.button) return;
+  ev.preventDefault();
+  document.activeElement?.blur();
+  const cell = ev.target.closest('[data-line]');
+  const box = cell.getBoundingClientRect();
+  const ghost = cell.cloneNode(true);
+  ghost.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
+  ghost.removeAttribute('data-line');
+  ghost.style.cssText = `position:fixed;left:0;top:0;width:${box.width}px;z-index:70;pointer-events:none;opacity:.95;border-radius:.5rem;background:#0f172a;box-shadow:0 0 0 2px #38bdf8,0 12px 24px #000a`;
+  document.body.appendChild(ghost);
+  cell.style.opacity = '.3';
+  state.drag = { vid, cell, ghost, cells: specCells(), id: ev.pointerId, x: ev.clientX, y: ev.clientY, dx: ev.clientX - box.left, dy: ev.clientY - box.top, moved: false };
+  document.documentElement.style.cursor = 'grabbing';
+  moveSpecDrag();
+}
+function moveSpecDrag() {
+  const d = state.drag;
+  if (!d) return;
+  d.ghost.style.transform = `translate(${d.x - d.dx}px, ${d.y - d.dy}px)`;
+  const over = d.cells.find(c => { const b = c.getBoundingClientRect(); return d.x >= b.left && d.x <= b.right && d.y >= b.top && d.y <= b.bottom; });
+  if (over && over !== d.cell) {
+    const to = d.cells.indexOf(over);
+    d.cells.splice(d.cells.indexOf(d.cell), 1);
+    d.cells.splice(to, 0, d.cell);
+    d.cells.forEach((c, i) => { c.style.order = i; });
+    d.moved = true;
+  }
+  // Near the top or bottom of the screen the page scrolls along.
+  const edge = 90, speed = d.y < edge ? d.y - edge : d.y > innerHeight - edge ? d.y - innerHeight + edge : 0;
+  if (speed) window.scrollBy(0, Math.max(-14, Math.min(14, speed / 5)));
+  cancelAnimationFrame(d.frame);
+  if (speed) d.frame = requestAnimationFrame(moveSpecDrag);
+}
+function endSpecDrag(keep) {
+  const d = state.drag;
+  if (!d) return;
+  state.drag = null;
+  cancelAnimationFrame(d.frame);
+  d.ghost.remove();
+  d.cell.style.opacity = '';
+  document.documentElement.style.cursor = '';
+  if (keep && d.moved) {
+    placeSpecCells(d.cells);
+    saveSpecOrder(d.vid, d.cell.dataset.line, d.cells.map(c => c.dataset.line));
+  } else d.cells.forEach(c => { c.style.order = ''; });
+  if (!RO) syncIfWaiting();
+}
+window.addEventListener('pointermove', e => { const d = state.drag; if (d && e.pointerId === d.id) { d.x = e.clientX; d.y = e.clientY; moveSpecDrag(); } });
+window.addEventListener('pointerup', e => { if (state.drag?.id === e.pointerId) endSpecDrag(true); });
+window.addEventListener('pointercancel', e => { if (state.drag?.id === e.pointerId) endSpecDrag(false); });
+// Arrow keys on a handle move its line one place.
+function specHandleKey(ev, vid) {
+  const step = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[ev.key];
+  if (!step || RO || state.drag) return;
+  ev.preventDefault();
+  const cells = specCells();
+  const cell = ev.target.closest('[data-line]');
+  const i = cells.indexOf(cell);
+  if (!cells[i + step]) return;
+  cells.splice(i, 1);
+  cells.splice(i + step, 0, cell);
+  placeSpecCells(cells);
+  saveSpecOrder(vid, cell.dataset.line, cells.map(c => c.dataset.line));
+  cell.querySelector('[data-handle]').focus();
+}
+
+function specCellHtml(v, r) {
   const dis = RO ? 'disabled' : '';
-  const shown = SPECS.filter(s => specShows(v, s));
-  const hidden = SPECS.length - shown.length;
+  const id = esc(v.id), k = esc(r.key), l = esc(r.label);
+  const box = 'w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white';
+  return `<div data-line="${k}" class="relative">
+      <button data-edit data-handle type="button" onpointerdown="startSpecDrag(event, '${id}')" onkeydown="specHandleKey(event, '${id}')" style="touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none" class="absolute left-0 top-0 w-9 h-full rounded-lg text-lg text-slate-500 hover:text-sky-300 cursor-grab" title="Drag to move this line" aria-label="Move ${l}">⠿</button>
+      <div class="${RO ? '' : 'pl-10'}">
+        ${r.own && !RO
+          ? `<input value="${l}" onchange="renameExtraSpec('${id}', '${k}', this)" class="block w-full h-5 pr-7 bg-transparent border-b border-dashed border-slate-600 text-xs text-slate-300" title="Your own line: click to rename it" aria-label="Name of your line" />`
+          : `<label for="spec-${k}" class="block h-5 text-xs text-slate-400 pr-7 truncate">${l}</label>`}
+        <input id="spec-${k}" ${dis} value="${esc(r.value)}" placeholder="${esc(r.hint)}" aria-label="${l}" onchange="${r.own ? `setExtraSpec('${id}', '${k}', this.value)` : `setSpec('${id}', '${k}', this.value)`}" class="peer mt-0.5 ${box}" />
+        <button data-edit type="button" onclick="${r.own ? `removeExtraSpec('${id}', '${k}')` : `setSpecLine('${id}', '${k}', false)`}" class="${r.own ? '' : 'invisible peer-placeholder-shown:visible '}absolute -top-1 right-0 px-2 py-0.5 text-xs text-slate-500 hover:text-rose-400" title="Take this line off" aria-label="Take off ${l}">✕</button>
+      </div></div>`;
+}
+function renderSpecs(v) {
+  const more = SPEC_GROUPS.map(([name, list]) => [name, list.filter(s => !specShows(v, s))]).filter(g => g[1].length);
+  const mine = otherOwnLines(v).map(x => [x.id, x.label, 'own']);
+  if (mine.length) more.push(['Your own lines', mine]);
+  const kind = typeOf(v).label;
+  const id = esc(v.id);
   return `
     <div class="space-y-4 max-w-6xl">
-      <p class="text-slate-400 text-sm">What this ${esc(typeOf(v).label.toLowerCase())} takes, so you buy the right part. Type in a box; it saves when you click away. Part numbers, sizes and amounts all fit.</p>
-      <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3 rounded-2xl border border-slate-700 bg-slate-900/60 p-4">
-        ${shown.map(([k, l, hint]) => `<label class="block text-xs text-slate-400">${esc(l)}<input ${dis} value="${esc(v.specs[k] || '')}" placeholder="${esc(hint)}" onchange="setSpec('${esc(v.id)}', '${k}', this.value)" class="mt-1 w-full px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm text-white" /></label>`).join('')}
+      <div class="flex flex-wrap items-end gap-x-4 gap-y-2">
+        <div class="w-36 shrink-0">${fuelSelect(v)}</div>
+        <p class="text-slate-400 text-sm flex-1 min-w-[16rem]">${v.fuelType || v.type === 'trailer' ? `The usual lines for: <b>${esc([fuelLabel(v), kind].filter(Boolean).join(' '))}</b>.` : '<b class="text-amber-300">Pick Gas or Diesel</b> to get the right lines.'} Type in a box; it saves when you click away.<span data-edit> Drag ⠿ to move a line. ✕ takes a line off.</span></p>
+        <button id="specUsual" data-edit onclick="usualSpecOrder('${id}')" class="${v.specOrder.length ? '' : 'hidden '}text-sm text-sky-300 hover:text-sky-200 underline">Back to the usual order</button>
       </div>
-      ${hidden || state.allSpecs ? `<button onclick="state.allSpecs=!state.allSpecs; render()" class="text-sm text-sky-300 hover:text-sky-200 underline">${state.allSpecs ? 'Show only the usual lines for this kind' : `Show ${hidden} more lines (for other kinds of vehicles)`}</button>` : ''}
-      <section class="rounded-2xl border border-slate-700 bg-slate-900/60 p-4 space-y-2">
-        <h3 class="font-bold text-lg">Your own lines</h3>
-        <p class="text-xs text-slate-500">Anything else: paint code, key number, PTO shaft, bucket teeth, fuse box...</p>
-        ${v.extraSpecs.map(s => `<div class="grid grid-cols-[minmax(0,14rem)_1fr_auto] gap-2 items-center">
-          <input ${dis} value="${esc(s.label)}" onchange="setExtraSpec('${esc(v.id)}', '${esc(s.id)}', 'label', this.value)" class="px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm" />
-          <input ${dis} value="${esc(s.value)}" onchange="setExtraSpec('${esc(v.id)}', '${esc(s.id)}', 'value', this.value)" class="px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm" />
-          <button data-edit onclick="removeExtraSpec('${esc(v.id)}', '${esc(s.id)}')" class="text-slate-500 hover:text-rose-400 px-2" title="Remove">✕</button></div>`).join('')}
-        <form id="extraSpecForm" data-edit class="grid grid-cols-[minmax(0,14rem)_1fr_auto] gap-2" onsubmit="event.preventDefault(); addExtraSpec('${esc(v.id)}', this)">
-          <input name="label" placeholder="What (e.g. Paint code)" class="px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm" />
+      <section class="rounded-2xl border border-slate-700 bg-slate-900/60 p-4 space-y-4">
+        <div id="specGrid" class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">${specRows(v).map(r => specCellHtml(v, r)).join('')}</div>
+        <form id="extraSpecForm" data-edit class="grid sm:grid-cols-[minmax(0,14rem)_1fr_auto] gap-2 pt-4 border-t border-slate-800" onsubmit="event.preventDefault(); addExtraSpec('${id}', this)">
+          <input name="label" placeholder="Your own line (e.g. Paint code)" class="px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm" />
           <input name="value" placeholder="Value (e.g. UX Ingot Silver)" class="px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-sm" />
-          <button class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-sm font-semibold">Add</button>
+          <button class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-sm font-semibold">+ Add line</button>
         </form>
       </section>
+      ${more.length ? `<section id="specList" data-edit class="rounded-2xl border border-slate-700 bg-slate-900/60">
+        <button onclick="state.specList=!state.specList; render()" aria-expanded="${state.specList}" class="w-full p-4 text-left font-bold text-lg flex items-center gap-2"><span class="text-slate-400 text-sm">${state.specList ? '▼' : '▶'}</span>Add from full list <span class="text-sm font-normal text-slate-400">${more.reduce((n, g) => n + g[1].length, 0)} more</span></button>
+        ${state.specList ? `<div class="px-4 pb-4 space-y-3">${more.map(([name, list]) => `<div><div class="text-xs text-slate-400 mb-1">${esc(name)}</div><div class="flex flex-wrap gap-2">${list.map(([k, l, own]) => `<button onclick="${own === 'own' ? `addOwnFromList('${id}', '${esc(k)}')` : `setSpecLine('${id}', '${k}', true)`}" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sm">+ ${esc(l)}</button>`).join('')}</div></div>`).join('')}</div>` : ''}
+      </section>` : ''}
     </div>`;
 }
 
@@ -1119,6 +1385,7 @@ function deleteRecord() {
 
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
+  if (state.drag) { endSpecDrag(false); return; }
   if (!document.getElementById('viewerModal').classList.contains('hidden')) closeViewer();
   else if (!document.getElementById('cameraModal').classList.contains('hidden')) closeCamera();
   else if (state.rec) cancelRecord();
@@ -1137,8 +1404,15 @@ const GUIDE = {
   vehicle: { title: 'A vehicle', html: `
     <p>One vehicle, in four tabs. Everything saves as soon as you click out of a box.</p>
     <ul>
-      <li><b>Details</b>: kind, year, make, model, trim, nickname, color, miles or hours now (pick <b>Counts in</b>: miles, kilometers, hours, or no meter for a trailer), VIN / serial number, plate and state, registration renewal date, insurance, and what you paid. <b>Pictures</b>: 📎 Add file or 📷 Take picture; the first one is shown on the tile (<b>Use on tile</b> changes it). On the right: what's coming up, what you've spent, and the parts you filled in.</li>
-      <li><b>Parts & Specs</b>: what it takes, such as engine oil and how much, oil, air, fuel and cabin filters, spark plugs, tire size and pressure, battery, wiper blades, bulbs, fluids, belts, mower blades. The lines change with the kind of vehicle (a mower gets blades and deck belt, a tractor hydraulic fluid and grease); <b>Show more lines</b> shows them all. Add anything else under <b>Your own lines</b>.</li>
+      <li><b>Details</b>: kind, year, make, model, trim, <b>Fuel Type</b> (Gas or Diesel; leave it on Not set for a trailer or anything electric), nickname, color, miles or hours now (pick <b>Counts in</b>: miles, kilometers, hours, or no meter for a trailer), VIN / serial number, plate and state, registration renewal date, insurance, and what you paid. <b>Pictures</b>: 📎 Add file or 📷 Take picture; the first one is shown on the tile (<b>Use on tile</b> changes it). On the right: what's coming up, what you've spent, and the parts you filled in.</li>
+      <li><b>Parts & Specs</b>: the engine and what it takes, such as oil, filters, tires, battery, fluids and belts. The kind of vehicle and its <b>Fuel Type</b> choose the lines it starts with: a gas truck gets spark plugs, a diesel one glow plugs, DEF and a fuel/water separator, a mower blades and a deck belt. Hoard only gives the names; you fill in what your vehicle takes.
+        <ul>
+          <li><b>Add from full list</b>: opens every other line Hoard knows; click one to add it to this vehicle.</li>
+          <li><b>Your own line</b>: type a name and value under the lines and click <b>+ Add line</b>. It joins the others, and its name also shows on your other vehicles of the same kind and fuel type, ready to fill in. Click its name to rename it (on every vehicle that has it).</li>
+          <li><b>Move a line</b>: drag the ⠿ in front of it with the mouse or your finger and let go where you want it (or click ⠿ and use the arrow keys). Each vehicle keeps its own order; <b>Back to the usual order</b> undoes it.</li>
+          <li><b>✕</b> takes a line off this vehicle only. To take off a standard line that's filled in, empty its box first. A line you took off is in the full list if you want it back; your own line is gone once no vehicle has it.</li>
+          <li>Changing the kind or fuel type changes the usual lines, but a line you filled in always stays.</li>
+        </ul></li>
       <li><b>Maintenance</b>: every service and repair, newest first, with the total spent. <b>+ Add maintenance</b> opens a form; click a row to see it, add receipts, change it or delete it.</li>
       <li><b>Mods</b>: everything you've added or changed, with brand, part number, where you bought it and cost. <b>+ Add a mod</b> works the same way.</li>
       <li><b>Delete this vehicle</b> (bottom of Details) removes it with all its records, receipts and pictures, after asking.</li>
@@ -1166,7 +1440,7 @@ const GUIDE = {
       <li>Click a line to open that record.</li>
     </ul>` },
   add: { title: 'Add a Vehicle', html: `
-    <p>Pick what kind it is (car, truck, SUV / van, motorcycle, ATV, UTV, lawn mower, tractor, heavy machinery, trailer, boat or other), fill in what you know, and click <b>Add vehicle</b>. It opens right away so you can add pictures, parts, maintenance and mods. Everything can be changed later on its Details tab.</p>` },
+    <p>Pick what kind it is (car, truck, SUV / van, motorcycle, ATV, UTV, lawn mower, tractor, heavy machinery, trailer, boat or other), choose <b>Gas</b> or <b>Diesel</b> under Fuel Type, fill in what you know, and click <b>Add vehicle</b>. It opens right away so you can add pictures, parts, maintenance and mods. Everything can be changed later on its Details tab.</p>` },
   other: { title: 'Pictures and receipts on all your devices', html: `
     <p>When you're signed in to your online account (home page, <b>Account</b>), pictures and receipts sync like the rest of Hoard: add one on your phone and it shows on your PC, and the other way around.</p>
     <ul>
